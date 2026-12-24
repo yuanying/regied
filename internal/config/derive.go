@@ -68,7 +68,7 @@ var reservedTables = map[int]string{
 }
 
 // deriveRouting allocates a table and a mark for every EgressRoutePolicy that did not pin
-// them, and then for every uplink and family a PortForward is published on.
+// them, then for each uplink and family used by PortForward or WireGuardTunnel.
 //
 // The allocation is a function of the policies, forwards and tunnels alone, not of where they
 // appear in the file. A table number that moved when a resource was reordered would
@@ -159,8 +159,8 @@ func (v *validator) deriveRouting() derived {
 // deriveForwardReturns allocates the return routing of every uplink and family at least
 // one PortForward or WireGuardTunnel needs, by family and then by the uplink's name.
 //
-// The family is the target's: a forward readdresses within one family, and the reply it
-// puts back is of that family. Whether the uplink may be published on at all is
+// A forward takes the target's family. WireGuard uses IPv4 for its outer
+// packets, independent of peer addresses. Whether an uplink can accept traffic is
 // validation's question, asked elsewhere; a forward that failed it never reaches a
 // Config, so nothing here has to know.
 func (v *validator) deriveForwardReturns(tables, marks *allocator) []ForwardReturn {

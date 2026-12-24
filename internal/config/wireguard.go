@@ -39,6 +39,36 @@ func (OSFiles) CheckWireGuardKey(path string) error {
 	return nil
 }
 
+// WireGuard binds UDP on the host, not on the chosen uplink. A forward
+// on that uplink also wins before a datagram can reach the socket.
+func (v *validator) checkWireGuardListeners(forwards []*v1alpha1.Resource) {
+	listeners := make(map[int]*v1alpha1.Resource)
+	for _, resource := range v.byKind[v1alpha1.KindWireGuardTunnel] {
+		s, ok := resource.Spec.(*v1alpha1.WireGuardTunnelSpec)
+		if !ok || s.ListenPort < 1 || s.ListenPort > 65535 {
+			continue
+		}
+		if other := listeners[s.ListenPort]; other != nil {
+			v.errorf(resource, "spec.listenPort", "%s already listens on UDP port %d", other.Ref(), s.ListenPort)
+		} else {
+			listeners[s.ListenPort] = resource
+		}
+		if s.EgressRef == "" {
+			continue
+		}
+		for _, forward := range forwards {
+			f := forward.Spec.(*v1alpha1.PortForwardSpec)
+			if f.EgressRef != s.EgressRef || f.Protocol.Name != "udp" || !f.Target.Address.Is4() {
+				continue
+			}
+			ports := f.Ports()
+			if int(ports.From) <= s.ListenPort && s.ListenPort <= int(ports.To) {
+				v.errorf(resource, "spec.listenPort", "%s redirects IPv4 UDP port %d on %s before it reaches WireGuard", forward.Ref(), s.ListenPort, s.EgressRef)
+			}
+		}
+	}
+}
+
 var tunnelName = regexp.MustCompile(`^[a-zA-Z0-9_][a-zA-Z0-9_.-]*$`)
 
 func (v *validator) checkWireGuard(r *v1alpha1.Resource, s *v1alpha1.WireGuardTunnelSpec) {
