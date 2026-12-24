@@ -118,6 +118,8 @@ func (v *validator) checkResource(resource *v1alpha1.Resource) {
 		v.checkInterface(resource, spec)
 	case *v1alpha1.PPPoESessionSpec:
 		v.checkPPPoESession(resource, spec)
+	case *v1alpha1.WireGuardTunnelSpec:
+		v.checkWireGuard(resource, spec)
 	case *v1alpha1.DSLiteTunnelSpec:
 		v.checkDSLiteTunnel(resource, spec)
 	case *v1alpha1.EgressRoutePolicySpec:
@@ -1060,7 +1062,7 @@ func (v *validator) resolveUplink(resource *v1alpha1.Resource, field, name strin
 
 func (v *validator) resolveLink(resource *v1alpha1.Resource, field, name string) *v1alpha1.Resource {
 	return v.resolve(resource, field, name,
-		[]v1alpha1.ResourceKind{v1alpha1.KindInterface, v1alpha1.KindPPPoESession, v1alpha1.KindDSLiteTunnel}, "a link")
+		[]v1alpha1.ResourceKind{v1alpha1.KindInterface, v1alpha1.KindPPPoESession, v1alpha1.KindDSLiteTunnel, v1alpha1.KindWireGuardTunnel}, "a link")
 }
 
 // resolveAddressSet resolves a set and checks that it holds the family of the rule that
