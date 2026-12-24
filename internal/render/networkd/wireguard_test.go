@@ -5,8 +5,7 @@ import (
 	"testing"
 )
 
-func TestWireGuardFollowsTheUplinkMTUAndKeepsLANRepliesLocal(t *testing.T) {
-	cfg := load(t, `    - kind: Interface
+const wireGuardOnPPPoE = `    - kind: Interface
       metadata: {name: wan}
       spec: {ifname: eth0}
     - kind: PPPoESession
@@ -15,13 +14,21 @@ func TestWireGuardFollowsTheUplinkMTUAndKeepsLANRepliesLocal(t *testing.T) {
     - kind: WireGuardTunnel
       metadata: {name: wg0}
       spec: {addresses: ["2001:db8::1/64"], listenPort: 51820, privateKeyFile: secret, egressRef: ppp0}
-`)
-	files := map[string]string{}
-	for _, f := range render(t, cfg, Runtime{}).Files {
-		files[f.Name] = f.Content
+`
+
+func TestWireGuardFollowsTheUplinkMTU(t *testing.T) {
+	out := render(t, load(t, wireGuardOnPPPoE), Runtime{})
+	dev := fileNamed(t, out, "50-regied-wg0.netdev")
+	if !strings.Contains(dev, "MTUBytes=1374\n") {
+		t.Fatal(dev)
 	}
-	dev, ppp := files["50-regied-wg0.netdev"], files["50-regied-ppp0.network"]
-	if !strings.Contains(dev, "MTUBytes=1374\n") || !strings.Contains(dev, "FirewallMark=256\n") {
+}
+
+func TestWireGuardKeepsLANRepliesLocal(t *testing.T) {
+	out := render(t, load(t, wireGuardOnPPPoE), Runtime{})
+	dev := fileNamed(t, out, "50-regied-wg0.netdev")
+	ppp := fileNamed(t, out, "50-regied-ppp0.network")
+	if !strings.Contains(dev, "FirewallMark=256\n") {
 		t.Fatal(dev)
 	}
 	if !strings.Contains(ppp, "FirewallMark=256\nTable=main\nSuppressPrefixLength=0\nPriority=99\n") || !strings.Contains(ppp, "FirewallMark=256\nTable=100\nPriority=100\n") {

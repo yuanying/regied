@@ -1,10 +1,10 @@
 # ADR 0012: What regied writes into /etc/systemd/network
 
-[ADR 0027](0027-wireguard-responder.md) adds WireGuard netdevs and protected
-key files. An extra rule for LAN destinations precedes the uplink table rule, so its
-priority is one less than the table number.
-
 - Status: Accepted (2026-09-02)
+
+*[ADR 0027](0027-wireguard-responder.md) adds WireGuard netdevs and protected
+key files. An extra rule for LAN destinations precedes the uplink table rule, so its
+priority is one less than the table number.*
 
 ## Context
 

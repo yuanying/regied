@@ -2,14 +2,15 @@
 
 Thirteen kinds. The document that contains them is described in
 [`configuration.md`](configuration.md); why these and not others is in
-[ADR 0002](../adr/0002-configuration-schema.md), which settled the first eleven, and in
-[ADR 0019](../adr/0019-uplink-address-in-dns-records.md) for the twelfth.
+[ADR 0002](../adr/0002-configuration-schema.md) for the first eleven,
+[ADR 0019](../adr/0019-uplink-address-in-dns-records.md) for the twelfth and
+[ADR 0027](../adr/0027-wireguard-responder.md) for the thirteenth.
 
 日本語版は [docs/ja/spec/kinds.md](../ja/spec/kinds.md) にあります。
 
 Throughout, a **link resource** means an `Interface`, a `PPPoESession`, a
-`DSLiteTunnel` or a `WireGuardTunnel` — the four kinds that put a link on the host. An **uplink** means a
-`PPPoESession` or a `DSLiteTunnel`.
+`DSLiteTunnel` or a `WireGuardTunnel` — the four kinds that put a link on the host.
+An **uplink** means a `PPPoESession` or a `DSLiteTunnel`.
 
 | Kind | Backend | Referred to by |
 |---|---|---|
@@ -449,9 +450,9 @@ validation error.
 
 ## WireGuardTunnel
 
-The responding end of a client-initiated VPN. The link is named after `metadata.name` (up to 15 bytes). It is not an uplink.
-Start with an ASCII letter, digit or `_`; subsequent characters may also be `.` or `-`.
-[ADR 0027](../adr/0027-wireguard-responder.md)
+This link terminates a VPN initiated by a client. It is not an uplink. The link name
+is `metadata.name` (up to 15 bytes). Start with an ASCII letter, digit or `_`;
+subsequent characters may also be `.` or `-`.
 
 | Field | Required | Meaning |
 |---|---|---|
@@ -462,19 +463,27 @@ Start with an ASCII letter, digit or `_`; subsequent characters may also be `.` 
 | `addresses` | yes | One or more literal IP addresses with prefix lengths |
 | `peers` | no | List of allowed clients. Omitting it admits nobody |
 
+WireGuard binds its UDP port on the host even when an uplink is named. Choose a
+distinct port for each tunnel and avoid IPv4 UDP forwards on that uplink: destination
+NAT would divert the packets before they reached WireGuard. To exchange ports between
+two running tunnels, remove both tunnels and recreate them with the new ports.
+
 Each peer requires a unique diagnostic `name`, a unique `publicKey` (32 bytes in base64)
 and `allowedIPs`, a nonempty list of CIDRs. Each must fit within one address network,
 exclude the tunnel's addresses and not overlap another peer's ranges. Connected routes
-then suffice. No site-to-site routing, endpoint, preshared key or keepalive.
+then suffice. regied does not configure site-to-site routing, endpoints, preshared
+keys or keepalives.
 
 At apply time regied copies the key as root:systemd-network, mode 0640. networkd's
 `PrivateKeyFile` points to this copy. Neither the listening port nor forwarding of
 decrypted traffic is opened automatically. For inter-zone forwarding, declare the reverse
 policy too: `stateful` accepts replies even with a drop default.
 
-With an uplink the socket mark selects
-non-default routes in main first (including clients on the LAN), then the uplink's
-table. Without one, ordinary routing applies.
+When `egressRef` names an uplink, WireGuard marks outgoing packets at the socket.
+The uplink's table holds only a default route. Consulting it first would send replies
+outside even after a client returned to the LAN. Marked packets therefore look up
+non-default routes in main first and use the uplink table only if none matches.
+Without `egressRef`, ordinary routing applies.
 
 ---
 

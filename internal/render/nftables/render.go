@@ -767,8 +767,7 @@ func (r *renderer) zoneSet(name string) (string, bool) {
 }
 
 // linkName is the kernel interface name a link resource puts on the host. An Interface
-// says which one; a PPPoE session and a DS-Lite tunnel are named after the resource, so
-// that the firewall sees a stable name across redials.
+// says which one; PPPoE, DS-Lite and WireGuard links take their resource names.
 //
 // The kinds are tried in the order internal/config resolves a link reference in.
 func (r *renderer) linkName(ref string) (string, bool) {

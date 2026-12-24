@@ -29,9 +29,9 @@ const Dir = "/etc/systemd/network"
 // in front of one of ours without editing it.
 const FilePrefix = "50-regied-"
 
-// FileMode is the permission every file gets. Nothing in this backend holds a
-// credential: the DUID is the one thing here that came out of a file named by the
-// configuration, and it is deliberately not treated as a secret (ADR 0003).
+// FileMode applies to printable networkd units. WireGuard units reference
+// a protected key copy written separately by apply. The DUID is not a
+// credential and can appear in a unit (ADR 0003).
 const FileMode fs.FileMode = 0o644
 
 // File is one file, ready to be written by the apply engine.
@@ -178,8 +178,8 @@ type renderer struct {
 	// resource name, in the order the policies are evaluated in.
 	policies map[string][]policy
 
-	// returns is the return routing of every uplink a PortForward is published on, by
-	// the uplink's resource name, in the order it was allocated in.
+	// returns holds PortForward and WireGuardTunnel return routing,
+	// grouped by uplink name in allocation order.
 	returns map[string][]config.ForwardReturn
 
 	// tunnelOn is the DS-Lite tunnels stacked on an interface, by the interface's

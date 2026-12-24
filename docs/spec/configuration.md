@@ -59,9 +59,9 @@ repeated in the value.
 | `addressSetRefs` | a list of `IPAddressSet` |
 
 Two collective terms are used throughout. A **link resource** is any kind that puts a
-link on the host — `Interface`, `PPPoESession`, `DSLiteTunnel`, `WireGuardTunnel`. An **uplink** is a
-`PPPoESession` or a `DSLiteTunnel`: a link resource that leads outward, and therefore one
-that NAT and policy routing can point at.
+link on the host — `Interface`, `PPPoESession`, `DSLiteTunnel`, `WireGuardTunnel`.
+An **uplink** is a `PPPoESession` or a `DSLiteTunnel`: a link resource that leads
+outward, and therefore one that NAT and policy routing can point at.
 
 A reference to a resource that does not exist is a validation error. So is a reference
 cycle.
@@ -265,8 +265,14 @@ should be reads no token at all, and a dry run never reads one.
 
 Each turn also reads the `WireGuardTunnel` private key. Its `50-regied-<name>.key`
 copy in the networkd directory is secret. Even a key-only change rewrites the
-`.netdev`. Removing a tunnel reloads networkd, deletes the link and then reclaims
-the key.
+`.netdev`. On removal, regied deletes the link, reclaims the key, then reloads
+networkd so a renamed link can bind the same port.
+
+An unattended turn leaves a running tunnel in place and reports `failing`. If an
+apply failed during removal, or the daemon restarted before a trial was confirmed
+and left a tunnel behind, run `regied apply` again to revoke access. This limit
+does not apply to removing a peer: a file update and reload suffice, even on an
+unattended turn.
 
 ## Derived values
 
@@ -361,6 +367,14 @@ Beyond references resolving and required fields being present, regied rejects:
   an inclusive range
 - a `DSLiteTunnel` carrying both `aftrHost` and `aftrAddress`
 - a `DSLiteTunnel` carrying neither
+- a `WireGuardTunnel` whose `listenPort` falls outside 1–65535 or duplicates another
+  tunnel's port
+- a `WireGuardTunnel` whose `egressRef` names a `DSLiteTunnel` or an uplink with an
+  IPv4 UDP `PortForward` covering the listening port
+- a WireGuard private or peer public key that is not a nonzero 32-byte key in base64
+- duplicate peer names or public keys within a tunnel
+- an empty `allowedIPs` list or a range outside the tunnel networks, containing a
+  tunnel address or overlapping another peer's range
 - a name that becomes a link on the host and is longer than 15 characters, which is all
   the kernel holds: an `Interface`'s `ifname` and its `bridge.members`, and the
   `metadata.name` of a `PPPoESession`, `DSLiteTunnel` or `WireGuardTunnel`

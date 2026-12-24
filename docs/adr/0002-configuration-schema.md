@@ -1,10 +1,10 @@
 # ADR 0002: The shape of the configuration schema
 
-[ADR 0027](0027-wireguard-responder.md) adds a WireGuard responder as a link
-resource. Its peers live and die with the link; they are not separate kinds.
-
 - Status: Accepted (2026-08-30)
 - Supersedes the provisional kind list drawn up before ADR 0008
+
+*[ADR 0027](0027-wireguard-responder.md) adds a WireGuard responder as a link
+resource. Its peers live and die with the link; they are not separate kinds.*
 
 ## Context
 

@@ -253,7 +253,13 @@ DNS レコードは、失敗しても周回をまったく止めない唯一の�
 
 `WireGuardTunnel` の秘密鍵も毎回の周回で読む。networkd のディレクトリに置く
 `50-regied-<名前>.key` は秘密として扱い、鍵だけの変更でも `.netdev` を書き直す。
-トンネルを削除するときは networkd の再読み込み後にリンクを削除してから鍵を回収する。
+トンネルを削除するときは、リンクを削除してから鍵を回収し、その後で networkd に
+再読み込みさせる。改名後のリンクが同じポートを使えるようにするためである。
+
+無人の周回は動いているトンネルを削除せず、`failing` と報告する。削除の途中で適用が
+失敗した場合や、試行の確定前にデーモンが再起動してトンネルが残った場合は、
+失効させるために `regied apply` をやり直す。peer の削除はファイルの書き換えと
+再読み込みで済むので、無人の周回でも反映される。
 
 ## 導出される値
 
@@ -340,6 +346,14 @@ DNS レコードは、失敗しても周回をまったく止めない唯一の�
 - `sourceRanges` に CIDR でも閉区間でもない裸のアドレスを書いた `EgressRoutePolicy`
 - `aftrHost` と `aftrAddress` の両方を持つ `DSLiteTunnel`
 - そのどちらも持たない `DSLiteTunnel`
+- `WireGuardTunnel` の `listenPort` が 1–65535 の範囲外か、別のトンネルと同じ
+- `WireGuardTunnel` の `egressRef` が `DSLiteTunnel` を指すか、その指定回線上の
+  IPv4 UDP の `PortForward` が `listenPort` を含む
+- WireGuard の秘密鍵または peer の公開鍵が 32 バイトの base64 表現でないか、
+  復号すると全バイトがゼロになる
+- 同一トンネル内で peer の `name` または `publicKey` が重複している
+- peer の `allowedIPs` が空、またはいずれかの範囲がトンネルのネットワークからはみ出す、
+  トンネル自身のアドレスを含む、あるいは他の peer の範囲と重なる
 - ホストのリンク名になる名前が 15 文字を超えるもの。カーネルが保持できるのはそこまでである。
   対象は `Interface` の `ifname` と `bridge.members`、`PPPoESession`、`DSLiteTunnel`、`WireGuardTunnel` の
   `metadata.name`

@@ -1,10 +1,10 @@
 # ADR 0002: 設定スキーマの形
 
-[ADR 0027](0027-wireguard-responder.md) で拡張。リンクリソースに WireGuard の応答側を追加。
-peer はリンクに従属するので独立した kind にしない。
-
 - 状態: 決定（2026-08-30）
 - ADR 0008 より前に引いた暫定の kind 一覧を**上書きする**
+
+*[ADR 0027](0027-wireguard-responder.md) で拡張。リンクリソースに WireGuard の応答側を追加。
+peer はリンクに従属するので独立した kind にしない。*
 
 ## 背景
 

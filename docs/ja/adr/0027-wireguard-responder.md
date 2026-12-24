@@ -1,7 +1,6 @@
 # ADR 0027: 端末から張る WireGuard を終端し、返事の回線を選ぶ
 
-- Date: 2026-12-24
-- Status: Accepted
+- 状態: 決定（2026-12-24）
 
 ## 背景
 
@@ -14,8 +13,13 @@
 
 WireGuard の応答側を networkd が管理する独立したリンクとし、ゾーンや DNS から参照する。
 回線ではない。端末はそのリンクに属し、宣言した公開鍵と重ならない送信元範囲だけを許す。
-リンクや端末を削除したら受け付けも止める。受信も転送も自動許可しない。
+受信も転送も自動許可しない。
 秘密鍵は外部ファイルから networkd にだけ渡し、表示しない。鍵が無効なら適用を拒む。
+
+peer を宣言から外すと、無人の周回でも再読み込みでその端末の接続を拒む。
+一方、トンネル全体を外すときはリンクの削除が要る。無人の周回は動いているリンクを
+落とさず、`failing` と報告する。削除が済まなかった場合、失効には運用者が
+`regied apply` をやり直す必要がある。
 
 回線を指定したときは外側のパケットにソケットで印を付け、IPv4 のポートフォワードと
 回線ごとの印と表を共用する。同じ印でまず main の既定以外の経路を優先し、LAN 内の
@@ -28,18 +32,14 @@ WireGuard の応答側を networkd が管理する独立したリンクとし、
 
 ## 帰結
 
-既に同じ組があれば番号を増やさずに済む。共用する転送の返事にも main の特定経路が優先する。
+既に同じ組があれば番号を増やさずに済む。IPv4 の組を新しく割り当てると、後に並ぶ
+IPv6 などの組は番号がずれることがあり、既存の接続には古い印が残る。
+共用する転送の返事にも main の特定経路が優先する。
 直結経路に限るので拠点間接続はできない。PPPoE の再接続中は表の既定経路が消えて
 main に落ち得る。これは回線断の対策ではない。
 
-## Related ADRs
+## 関連する ADR
 
 - [ADR 0002: 設定スキーマの形](0002-configuration-schema.md)
 - [ADR 0012: /etc/systemd/network に何を書くか](0012-networkd-rendering.md)
 - [ADR 0020: ポートフォワードの戻りを、届いた回線に戻す](0020-port-forward-reply-on-arrival-uplink.md)
-
-## References
-
-- `config/example.yaml` — PPPoESession, DSLiteTunnel (2026-12-24)
-- `internal/config/derive.go` — deriveForwardReturns (2026-12-24)
-- `internal/render/nftables/render.go` — prerouting_mark (2026-12-24)
