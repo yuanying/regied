@@ -22,7 +22,8 @@ import (
 // files that need them have been rendered, and nothing that reaches an operator's screen
 // walks this structure (ADR 0003).
 type Runtime struct {
-	Networkd networkd.Runtime
+	Networkd      networkd.Runtime
+	wireGuardKeys map[string]string
 
 	// UplinkAddresses is what each uplink's link is holding, by the uplink's name. It is
 	// not rendered — the ruleset names a set per uplink and carries no address
@@ -81,6 +82,19 @@ func CollectRuntime(ctx context.Context, cfg *config.Config, host Host) (*Runtim
 
 	c.collectDUIDs()
 	c.collectCredentials()
+	c.runtime.wireGuardKeys = make(map[string]string)
+	for _, t := range config.ResourcesOf[*v1alpha1.WireGuardTunnelSpec](cfg) {
+		value, ok := c.readSecret("WireGuardTunnel", t.Name, "privateKeyFile", t.Spec.PrivateKeyFile)
+		if !ok {
+			continue
+		}
+		key, ok := config.WireGuardKey([]byte(value))
+		if !ok {
+			c.failf("WireGuardTunnel/%s: invalid privateKeyFile", t.Name)
+			continue
+		}
+		c.runtime.wireGuardKeys[t.Name] = key + "\n"
+	}
 	c.resolveAFTRs(ctx)
 	c.readDelegations(ctx)
 	c.readLinkAddresses()

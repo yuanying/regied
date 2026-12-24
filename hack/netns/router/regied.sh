@@ -154,6 +154,7 @@ down() {
     /etc/systemd/network/50-regied-dslite0.netdev \
     /etc/systemd/network/50-regied-dslite0.network \
     /etc/systemd/network/50-regied-pppoe0.network \
+    /etc/systemd/network/50-regied-wg-regied-test.{network,netdev,key} \
     /etc/systemd/system/regied-pppoe@.service \
     /etc/systemd/system/regied-dnsmasq.service \
     /etc/ppp/ip-up.d/regied-uplink-set \
@@ -162,6 +163,7 @@ down() {
   systemctl daemon-reload 2>/dev/null || true
   networkctl reload 2>/dev/null || true
   ip link del dslite0 2>/dev/null || true
+  ip link del wg-regied-test 2>/dev/null || true
   remove_firewall
   remove_guard
   rm -f "${binary}"

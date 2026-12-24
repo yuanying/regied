@@ -254,6 +254,8 @@ table inet filter {
 		iifname "${ROUTER_WAN_IF}" ip6 nexthdr 4 accept
 		# The DHCPv6 server's replies, which carry the delegated prefix.
 		iifname "${ROUTER_WAN_IF}" udp dport 546 accept
+		iifname "${PPP_IF}" udp dport ${WG_PORT} accept
+		iifname "wg-regied-test" meta l4proto ipv6-icmp accept
 	}
 
 	chain forward {
@@ -261,6 +263,7 @@ table inet filter {
 		ct state established,related accept
 		ct state invalid drop
 		iifname "${ROUTER_LAN_IF}" accept
+		iifname "wg-regied-test" oifname "${ROUTER_LAN_IF}" meta nfproto ipv6 accept
 		ct status dnat accept
 		iifname "${ROUTER_WAN_IF}" ip6 daddr @published tcp dport ${INBOUND_V6_PORT} accept
 	}
@@ -288,6 +291,12 @@ up() {
   setup_dslite
   start_pppoe
   setup_routing
+  r ip link add wg-regied-test type wireguard
+  r wg set wg-regied-test private-key "${WG_KEY}" listen-port "${WG_PORT}" fwmark "${MARK_PPPOE}" \
+    peer "${WG_REMOTE_PUBLIC}" allowed-ips "${WG_REMOTE}/128" \
+    peer "${WG_LOCAL_PUBLIC}" allowed-ips "${WG_LOCAL}/128"
+  r ip -6 addr add "${WG_SERVER}/64" dev wg-regied-test
+  r ip link set wg-regied-test mtu "$((PPPOE_MTU - 80))" up
   setup_nftables
   start_dhcpcd
   log "assembled the device under test (the reference implementation)"

@@ -414,7 +414,12 @@ func (r *renderer) renderMarkChain(ruleset *Ruleset) {
 // connection to the host itself is not marked (ADR 0020). It does not return; the packet
 // goes on to the policies, where an outside source matches nothing.
 func (r *renderer) forwardReturnRules() []Rule {
-	returns := r.cfg.ForwardReturns()
+	var returns []config.ForwardReturn
+	for _, ret := range r.cfg.ForwardReturns() {
+		if ret.PortForward {
+			returns = append(returns, ret)
+		}
+	}
 	if len(returns) == 0 {
 		return nil
 	}
@@ -762,8 +767,7 @@ func (r *renderer) zoneSet(name string) (string, bool) {
 }
 
 // linkName is the kernel interface name a link resource puts on the host. An Interface
-// says which one; a PPPoE session and a DS-Lite tunnel are named after the resource, so
-// that the firewall sees a stable name across redials.
+// says which one; PPPoE, DS-Lite and WireGuard links take their resource names.
 //
 // The kinds are tried in the order internal/config resolves a link reference in.
 func (r *renderer) linkName(ref string) (string, bool) {
@@ -772,7 +776,7 @@ func (r *renderer) linkName(ref string) (string, bool) {
 			return spec.Ifname, true
 		}
 	}
-	for _, kind := range []v1alpha1.ResourceKind{v1alpha1.KindPPPoESession, v1alpha1.KindDSLiteTunnel} {
+	for _, kind := range []v1alpha1.ResourceKind{v1alpha1.KindPPPoESession, v1alpha1.KindDSLiteTunnel, v1alpha1.KindWireGuardTunnel} {
 		if r.cfg.Lookup(kind, ref) != nil {
 			return ref, true
 		}

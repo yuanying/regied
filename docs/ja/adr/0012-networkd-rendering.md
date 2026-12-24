@@ -2,6 +2,9 @@
 
 - 状態: 決定（2026-09-02）
 
+*[ADR 0027](0027-wireguard-responder.md) で拡張。WireGuard の netdev と保護された鍵ファイルを追加。
+LAN 宛ての追加規則は回線の表を引く規則に先行するので、優先度は表番号より 1 小さい。*
+
 ## 背景
 
 [ADR 0008](0008-delegate-to-existing-implementations.md) は、リンク・アドレス・MTU・

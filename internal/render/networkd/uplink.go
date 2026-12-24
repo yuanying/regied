@@ -169,8 +169,8 @@ func (r *renderer) unresolvedAFTR(tunnel config.Named[*v1alpha1.DSLiteTunnelSpec
 // of route goes the same way, so that how a route is installed does not depend on which
 // kind of uplink it leaves by: the static routes the session declares, which are the
 // same thing an Interface's are, the default route a policy's table needs, and the one
-// a port forward's replies go back by. A session that has none of them gets no file at
-// all, and its link stays unmanaged.
+// shared by port forwards and WireGuard. A session with none of these
+// gets no file and stays unmanaged.
 func (r *renderer) renderPPPoESession(session config.Named[*v1alpha1.PPPoESessionSpec]) {
 	if len(session.Spec.Routes) == 0 && len(r.policies[session.Name]) == 0 && len(r.returns[session.Name]) == 0 {
 		return
@@ -207,13 +207,21 @@ func (r *renderer) renderPolicyRouting(u *unit, egress string) {
 	}
 }
 
-// renderForwardReturnRouting writes the table a port forward's reply goes back by, and
-// the rule that selects it by the mark saved on the connection, for every family a
-// forward is published on this uplink in. It is the same shape as a policy's, after the
-// policies, and it is what makes the reply leave by the uplink the connection arrived on
-// rather than by the one the answering host's own traffic does (ADR 0020).
+// renderForwardReturnRouting selects the uplink by the mark restored
+// from a forwarded connection or set on a WireGuard socket (ADR 0020,
+// ADR 0027). Only the latter requires a specific-route lookup first.
 func (r *renderer) renderForwardReturnRouting(u *unit, egress string) {
 	for _, ret := range r.returns[egress] {
+		if ret.WireGuard {
+			// A roaming client can reach the same endpoint from the LAN.
+			// Look for a specific route before the uplink default (ADR 0027).
+			rule := u.section("RoutingPolicyRule")
+			rule.set("Family", string(ret.Family))
+			rule.setInt("FirewallMark", int(ret.Mark))
+			rule.set("Table", "main")
+			rule.setInt("SuppressPrefixLength", 0)
+			rule.setInt("Priority", ret.Table-1)
+		}
 		renderTableAndRule(u, ret.Family, ret.Table, ret.Mark)
 	}
 }

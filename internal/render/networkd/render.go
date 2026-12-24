@@ -29,9 +29,9 @@ const Dir = "/etc/systemd/network"
 // in front of one of ours without editing it.
 const FilePrefix = "50-regied-"
 
-// FileMode is the permission every file gets. Nothing in this backend holds a
-// credential: the DUID is the one thing here that came out of a file named by the
-// configuration, and it is deliberately not treated as a secret (ADR 0003).
+// FileMode applies to printable networkd units. WireGuard units reference
+// a protected key copy written separately by apply. The DUID is not a
+// credential and can appear in a unit (ADR 0003).
 const FileMode fs.FileMode = 0o644
 
 // File is one file, ready to be written by the apply engine.
@@ -100,6 +100,9 @@ type Omission struct {
 // Runtime carries the values a rendering needs that exist only at apply time. The
 // renderer resolves no names and reads no files; the apply engine fills this in.
 type Runtime struct {
+	// KeyDirectory is where apply installs private keys, normally Dir.
+	KeyDirectory string
+
 	// AFTRAddresses is what each DSLiteTunnel's aftrHost resolved to, by resource name.
 	// A tunnel written with aftrAddress needs no entry.
 	AFTRAddresses map[string]netip.Addr
@@ -135,6 +138,9 @@ func Render(cfg *config.Config, rt Runtime) (*Output, error) {
 	r.checkHostResolverIsCarried()
 	for _, tunnel := range config.ResourcesOf[*v1alpha1.DSLiteTunnelSpec](cfg) {
 		r.renderDSLiteTunnel(tunnel)
+	}
+	for _, tunnel := range config.ResourcesOf[*v1alpha1.WireGuardTunnelSpec](cfg) {
+		r.renderWireGuard(tunnel)
 	}
 	for _, session := range config.ResourcesOf[*v1alpha1.PPPoESessionSpec](cfg) {
 		r.renderPPPoESession(session)
@@ -172,8 +178,8 @@ type renderer struct {
 	// resource name, in the order the policies are evaluated in.
 	policies map[string][]policy
 
-	// returns is the return routing of every uplink a PortForward is published on, by
-	// the uplink's resource name, in the order it was allocated in.
+	// returns holds PortForward and WireGuardTunnel return routing,
+	// grouped by uplink name in allocation order.
 	returns map[string][]config.ForwardReturn
 
 	// tunnelOn is the DS-Lite tunnels stacked on an interface, by the interface's

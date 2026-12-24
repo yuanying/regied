@@ -135,6 +135,11 @@ export DSLITE_HOST_STUB_BANNER="sshd-stub-dslite-host"
 # ---- Run-time state -------------------------------------------------------
 
 export RUNTIME_DIR="${RUNTIME_DIR:-/run/regied-netns}"
+export WG_KEY="${RUNTIME_DIR}/wg-server.key"
+export WG_PORT=51820
+export WG_SERVER="2001:db8:77::1"
+export WG_REMOTE="2001:db8:77::2"
+export WG_LOCAL="2001:db8:77::3"
 export PID_FILE="${RUNTIME_DIR}/services.pid"
 export KEA_DIR="${RUNTIME_DIR}/kea"
 # The prefix the server delegates now, for the commands that move it.

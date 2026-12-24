@@ -51,6 +51,38 @@ spec:
         persist: true
         useDNS: false
         defaultRoute: {install: false}
+    - kind: WireGuardTunnel
+      metadata: {name: wg-regied-test}
+      spec:
+        listenPort: ${WG_PORT}
+        privateKeyFile: ${WG_KEY}
+        egressRef: pppoe0
+        addresses: ["${WG_SERVER}/64"]
+        peers:
+          - name: remote
+            publicKey: "${WG_REMOTE_PUBLIC}"
+            allowedIPs: ["${WG_REMOTE}/128"]
+          - name: local
+            publicKey: "${WG_LOCAL_PUBLIC}"
+            allowedIPs: ["${WG_LOCAL}/128"]
+    - kind: FirewallZone
+      metadata: {name: vpn}
+      spec: {linkRefs: [wg-regied-test]}
+    - kind: FirewallPolicy
+      metadata: {name: vpn-to-inside}
+      spec: {from: vpn, to: inside, defaultAction: accept}
+    # Stateful accepts live in the policy for each direction, not in the base chain.
+    - kind: FirewallPolicy
+      metadata: {name: inside-to-vpn}
+      spec: {from: inside, to: vpn, defaultAction: drop}
+    - kind: FirewallPolicy
+      metadata: {name: vpn-to-self}
+      spec:
+        from: vpn
+        to: self
+        defaultAction: drop
+        rules:
+          - {name: echo, action: accept, family: ipv6, protocol: icmpv6}
     - kind: DSLiteTunnel
       metadata: {name: dslite0}
       spec:
@@ -130,6 +162,11 @@ spec:
             action: accept
             family: ipv6
             protocol: icmpv6
+          - name: wireguard
+            action: accept
+            family: ipv4
+            protocol: udp
+            destinationPorts: [${WG_PORT}]
           - name: dslite
             action: accept
             family: ipv6

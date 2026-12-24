@@ -198,7 +198,7 @@ func TestValidateResolvesReferences(t *testing.T) {
       spec:
         linkRefs: [lan, dmz0]
 `,
-			want: []string{`spec.linkRefs[1]: no Interface, PPPoESession or DSLiteTunnel named "dmz0"`},
+			want: []string{`spec.linkRefs[1]: no Interface, PPPoESession, DSLiteTunnel or WireGuardTunnel named "dmz0"`},
 		},
 		{
 			name: "linkRefs naming something that is not a link",
@@ -262,7 +262,7 @@ func TestValidateResolvesReferences(t *testing.T) {
         listenOn: [lan, loopback, absent]
         upstreams: [192.0.2.53]
 `,
-			want: []string{`spec.listenOn[2]: no Interface, PPPoESession or DSLiteTunnel named "absent"`},
+			want: []string{`spec.listenOn[2]: no Interface, PPPoESession, DSLiteTunnel or WireGuardTunnel named "absent"`},
 		},
 	}
 	for _, tc := range cases {

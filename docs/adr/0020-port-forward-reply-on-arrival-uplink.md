@@ -3,6 +3,10 @@
 - Status: Accepted (2026-09-13)
 - Amends [ADR 0013](0013-nftables-ruleset-shape.md)
 
+*[ADR 0027](0027-wireguard-responder.md) shares the IPv4 uplink mark and table
+with WireGuard sockets. For a shared mark, non-default routes in main take precedence.
+Saving connection marks still applies only to port forwards.*
+
 ## Context
 
 A `PortForward` names the uplink a connection arrives on. The host inside answers, and

@@ -20,7 +20,7 @@ type PolicyRouting struct {
 	MarkPinned  bool
 }
 
-// ForwardReturn is what an uplink a PortForward is published on gets below the schema:
+// ForwardReturn is the return routing shared by PortForward and WireGuardTunnel:
 // a routing table holding the uplink's default route, and a firewall mark that selects
 // it. The mark is saved on every connection a forward readdresses and restored on the
 // reply, which is what puts the reply back on the uplink it arrived on whatever an
@@ -30,10 +30,11 @@ type PolicyRouting struct {
 // connection arrived, and every forward on that uplink says the same thing. Neither
 // value can be pinned; nothing outside regied should depend on them.
 type ForwardReturn struct {
-	Uplink string
-	Family v1alpha1.Family
-	Table  int
-	Mark   uint32
+	PortForward, WireGuard bool // Consumers of this pair (ADR 0027).
+	Uplink                 string
+	Family                 v1alpha1.Family
+	Table                  int
+	Mark                   uint32
 }
 
 // forwardReturnKey is what one ForwardReturn is looked up by.
@@ -67,9 +68,9 @@ var reservedTables = map[int]string{
 }
 
 // deriveRouting allocates a table and a mark for every EgressRoutePolicy that did not pin
-// them, and then for every uplink and family a PortForward is published on.
+// them, then for each uplink and family used by PortForward or WireGuardTunnel.
 //
-// The allocation is a function of the policies and forwards alone, not of where they
+// The allocation is a function of the policies, forwards and tunnels alone, not of where they
 // appear in the file. A table number that moved when a resource was reordered would
 // change the routing on an apply that changed nothing.
 //
@@ -156,14 +157,14 @@ func (v *validator) deriveRouting() derived {
 }
 
 // deriveForwardReturns allocates the return routing of every uplink and family at least
-// one PortForward is published on, by family and then by the uplink's name.
+// one PortForward or WireGuardTunnel needs, by family and then by the uplink's name.
 //
-// The family is the target's: a forward readdresses within one family, and the reply it
-// puts back is of that family. Whether the uplink may be published on at all is
+// A forward takes the target's family. WireGuard uses IPv4 for its outer
+// packets, independent of peer addresses. Whether an uplink can accept traffic is
 // validation's question, asked elsewhere; a forward that failed it never reaches a
 // Config, so nothing here has to know.
 func (v *validator) deriveForwardReturns(tables, marks *allocator) []ForwardReturn {
-	seen := make(map[forwardReturnKey]bool)
+	forwards := make(map[forwardReturnKey]bool)
 	var keys []forwardReturnKey
 	for _, resource := range v.byKind[v1alpha1.KindPortForward] {
 		spec, ok := resource.Spec.(*v1alpha1.PortForwardSpec)
@@ -171,11 +172,23 @@ func (v *validator) deriveForwardReturns(tables, marks *allocator) []ForwardRetu
 			continue
 		}
 		key := forwardReturnKey{uplink: spec.EgressRef, family: familyOf(spec.Target.Address.Addr)}
-		if seen[key] {
+		if forwards[key] {
 			continue
 		}
-		seen[key] = true
+		forwards[key] = true
 		keys = append(keys, key)
+	}
+	tunnels := make(map[forwardReturnKey]bool)
+	for _, resource := range v.byKind[v1alpha1.KindWireGuardTunnel] {
+		spec, ok := resource.Spec.(*v1alpha1.WireGuardTunnelSpec)
+		if !ok || spec.EgressRef == "" {
+			continue
+		}
+		key := forwardReturnKey{spec.EgressRef, v1alpha1.FamilyIPv4}
+		if !forwards[key] && !tunnels[key] {
+			keys = append(keys, key)
+		}
+		tunnels[key] = true
 	}
 	slices.SortFunc(keys, func(a, b forwardReturnKey) int {
 		if order := cmp.Compare(a.family, b.family); order != 0 {
@@ -187,8 +200,10 @@ func (v *validator) deriveForwardReturns(tables, marks *allocator) []ForwardRetu
 	returns := make([]ForwardReturn, 0, len(keys))
 	for _, key := range keys {
 		returns = append(returns, ForwardReturn{
-			Uplink: key.uplink,
-			Family: key.family,
+			Uplink:      key.uplink,
+			PortForward: forwards[key],
+			WireGuard:   tunnels[key],
+			Family:      key.family,
 			Table: tables.next(func(n int) bool {
 				_, reserved := reservedTables[n]
 				return !reserved

@@ -118,6 +118,8 @@ func (v *validator) checkResource(resource *v1alpha1.Resource) {
 		v.checkInterface(resource, spec)
 	case *v1alpha1.PPPoESessionSpec:
 		v.checkPPPoESession(resource, spec)
+	case *v1alpha1.WireGuardTunnelSpec:
+		v.checkWireGuard(resource, spec)
 	case *v1alpha1.DSLiteTunnelSpec:
 		v.checkDSLiteTunnel(resource, spec)
 	case *v1alpha1.EgressRoutePolicySpec:
@@ -537,6 +539,7 @@ func (v *validator) checkPortForwardOverlaps() {
 		}
 		seen = append(seen, resource)
 	}
+	v.checkWireGuardListeners(seen)
 }
 
 func ports(n int) string {
@@ -699,8 +702,7 @@ const MaxLinkNameLength = 15
 //
 // Which kinds put a link on the host is what ResourceKind.IsLink says. An Interface
 // carries the kernel name in spec.ifname, and names the bridge members it enslaves the
-// same way; a PPPoESession and a DSLiteTunnel are named after the resource, so that the
-// firewall sees a stable name across redials.
+// same way. PPPoE, DS-Lite and WireGuard links take their resource names.
 //
 // Without this the name is refused by the kernel partway through an apply, where what
 // fails is a link that other resources are written against rather than the name that was
@@ -1060,7 +1062,7 @@ func (v *validator) resolveUplink(resource *v1alpha1.Resource, field, name strin
 
 func (v *validator) resolveLink(resource *v1alpha1.Resource, field, name string) *v1alpha1.Resource {
 	return v.resolve(resource, field, name,
-		[]v1alpha1.ResourceKind{v1alpha1.KindInterface, v1alpha1.KindPPPoESession, v1alpha1.KindDSLiteTunnel}, "a link")
+		[]v1alpha1.ResourceKind{v1alpha1.KindInterface, v1alpha1.KindPPPoESession, v1alpha1.KindDSLiteTunnel, v1alpha1.KindWireGuardTunnel}, "a link")
 }
 
 // resolveAddressSet resolves a set and checks that it holds the family of the rule that

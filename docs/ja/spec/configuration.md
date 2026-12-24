@@ -35,7 +35,7 @@ apiGroup にプロジェクト名を入れないのは意図的である。バ�
 
 | フィールド | 必須 | 値 |
 |---|---|---|
-| `kind` | はい | [`kinds.md`](kinds.md) の 12 kind のいずれか |
+| `kind` | はい | [`kinds.md`](kinds.md) の 13 kind のいずれか |
 | `metadata.name` | はい | kind の中で一意。他のリソースから参照される |
 | `spec` | はい | kind ごとに異なる |
 
@@ -52,12 +52,12 @@ apiGroup にプロジェクト名を入れないのは意図的である。バ�
 |---|---|
 | `interfaceRef`、`underlayRef` | `Interface` |
 | `egressRef` | 回線 —— `PPPoESession` または `DSLiteTunnel` |
-| `linkRefs` | リンクリソースの一覧 —— `Interface` / `PPPoESession` / `DSLiteTunnel` |
+| `linkRefs` | リンクリソースの一覧 —— `Interface` / `PPPoESession` / `DSLiteTunnel` / `WireGuardTunnel` |
 | `from`、`to` | `FirewallZone`、または予約名 `self` |
 | `addressSetRefs` | `IPAddressSet` の一覧 |
 
 以下 2 つの総称を使う。**リンクリソース**とは、ホストにリンクを作る kind
-（`Interface` / `PPPoESession` / `DSLiteTunnel`）のことである。**回線**とは
+（`Interface` / `PPPoESession` / `DSLiteTunnel` / `WireGuardTunnel`）のことである。**回線**とは
 `PPPoESession` または `DSLiteTunnel`、すなわち外に向かうリンクリソースであり、
 NAT とポリシールーティングが指せるのはこれだけである。
 
@@ -83,7 +83,8 @@ NAT とポリシールーティングが指せるのはこれだけである。
 **`sourceValidation` の既定は無効。** ポリシールーティングは設計として戻りの経路を
 非対称にする。経路表が選ばないインターフェースに応答が返ってくるのであり、
 strict なリバースパスフィルタはまさにそれを落とす。有効にしてよいのは
-`EgressRoutePolicy` が 1 つも無いホストだけで、regied はこの組み合わせを拒否する。
+`EgressRoutePolicy` も `egressRef` 付きの `WireGuardTunnel` も無いホストだけで、
+regied はこれらとの組み合わせを拒否する。
 値は `all`、`default`、そして設定が名指すリンクのうちその時点でホストに在るものの
 それぞれに書く。カーネルは `all` とリンク自身の設定の大きい方を適用するからである。
 
@@ -103,6 +104,7 @@ strict なリバースパスフィルタはまさにそれを落とす。有効�
 | 静的ルート | `Interface` | systemd-networkd |
 | プレフィックス委譲、ルーター広告 | `Interface` | systemd-networkd |
 | IPv4 over IPv6 のトンネル | `DSLiteTunnel` | systemd-networkd |
+| WireGuard の応答側 | `WireGuardTunnel` | systemd-networkd |
 | ルーティングポリシールールとそのテーブル | `EgressRoutePolicy` | systemd-networkd |
 | PPPoE の回線 | `PPPoESession` | pppd |
 | 発呼したアドレスを、ファイアウォールの回線セットに入れること | `PPPoESession` | pppd の ip-up / ip-down フック |
@@ -249,6 +251,16 @@ DNS レコードは、失敗しても周回をまったく止めない唯一の�
 レコードを書く周回だけなので、レコードがすべてあるべき場所にあるホストはトークンを
 1 度も読まないし、dry run は決して読まない。
 
+`WireGuardTunnel` の秘密鍵も毎回の周回で読む。networkd のディレクトリに置く
+`50-regied-<名前>.key` は秘密として扱い、鍵だけの変更でも `.netdev` を書き直す。
+トンネルを削除するときは、リンクを削除してから鍵を回収し、その後で networkd に
+再読み込みさせる。改名後のリンクが同じポートを使えるようにするためである。
+
+無人の周回は動いているトンネルを削除せず、`failing` と報告する。削除の途中で適用が
+失敗した場合や、試行の確定前にデーモンが再起動してトンネルが残った場合は、
+失効させるために `regied apply` をやり直す。peer の削除はファイルの書き換えと
+再読み込みで済むので、無人の周回でも反映される。
+
 ## 導出される値
 
 利用者が手で整合を取らねばならないものを、いくつか導出に変えてある。
@@ -260,8 +272,9 @@ DNS レコードは、失敗しても周回をまったく止めない唯一の�
 | 政策のテーブルに入るデフォルトルート | 政策の `egressRef` | できない |
 | マークからテーブルへのルーティングポリシールール | 政策 | できない |
 | ポートフォワードのためのファイアウォールの穴 | `PortForward` | できる（`spec.openFirewall: false`） |
-| ポートフォワードが公開されている回線とファミリの組ごとのルーティングテーブルとファイアウォールマーク | `PortForward` | できない |
-| そのテーブルに入るデフォルトルート、それを選ぶルーティングポリシールール、転送された接続にマークを保存し戻りで復元するルール | `PortForward` | できない |
+| 戻りの回線とファミリの組ごとのテーブルとマーク（WireGuard は IPv4）。WireGuard では先に main の既定以外の経路を引く | `PortForward`、`egressRef` 付きの `WireGuardTunnel` | できない |
+| そのテーブルの既定経路とマークで選ぶ規則 | 同上 | できない |
+| 転送された接続にマークを保存し戻りで復元するルール | `PortForward` | できない |
 | 政策の先頭に置く状態追跡のルール | `FirewallPolicy` | できる（`spec.stateful: false`） |
 
 導出された番号は `regied render` で見える。**regied の外からこれに依存してはならない。**
@@ -272,7 +285,7 @@ DNS レコードは、失敗しても周回をまったく止めない唯一の�
 だからファイル内でリソースを動かしても番号は変わらず、何も変えていない適用は何も変えない。
 固定された値はそのまま残し、割り当てはそれを避けて進む。カーネルが自分用に持っている
 `main` / `local` / `default` のテーブルは、固定値としても拒否する。政策の後ろに、
-ポートフォワードが公開されている回線が、ファミリ・名前の順で続く。そのテーブルとマークは
+ポートフォワードか WireGuard の戻りに使う回線が、ファミリ・名前の順で続く。そのテーブルとマークは
 固定できない（[ADR 0020](../adr/0020-port-forward-reply-on-arrival-uplink.md)）。
 
 この 2 つはあくまで割り当ての開始点であり、個々の政策が何番を取るかの約束ではない。
@@ -310,7 +323,7 @@ DNS レコードは、失敗しても周回をまったく止めない唯一の�
 
 参照が解けること・必須フィールドがあることに加えて、regied は次を拒否する。
 
-- `sourceValidation: true` と `EgressRoutePolicy` の同居
+- `sourceValidation: true` と `EgressRoutePolicy` の同居、または `egressRef` を持つ `WireGuardTunnel` との同居
 - 同じファミリで `priority` が重複する `EgressRoutePolicy`
 - `from` と `to` が同じ `FirewallPolicy` が 2 つ
 - `ifname` が他のインターフェースの `bridge.members` に現れ、かつアドレスも持つ `Interface`
@@ -333,8 +346,16 @@ DNS レコードは、失敗しても周回をまったく止めない唯一の�
 - `sourceRanges` に CIDR でも閉区間でもない裸のアドレスを書いた `EgressRoutePolicy`
 - `aftrHost` と `aftrAddress` の両方を持つ `DSLiteTunnel`
 - そのどちらも持たない `DSLiteTunnel`
+- `WireGuardTunnel` の `listenPort` が 1–65535 の範囲外か、別のトンネルと同じ
+- `WireGuardTunnel` の `egressRef` が `DSLiteTunnel` を指すか、その指定回線上の
+  IPv4 UDP の `PortForward` が `listenPort` を含む
+- WireGuard の秘密鍵または peer の公開鍵が 32 バイトの base64 表現でないか、
+  復号すると全バイトがゼロになる
+- 同一トンネル内で peer の `name` または `publicKey` が重複している
+- peer の `allowedIPs` が空、またはいずれかの範囲がトンネルのネットワークからはみ出す、
+  トンネル自身のアドレスを含む、あるいは他の peer の範囲と重なる
 - ホストのリンク名になる名前が 15 文字を超えるもの。カーネルが保持できるのはそこまでである。
-  対象は `Interface` の `ifname` と `bridge.members`、`PPPoESession` と `DSLiteTunnel` の
+  対象は `Interface` の `ifname` と `bridge.members`、`PPPoESession`、`DSLiteTunnel`、`WireGuardTunnel` の
   `metadata.name`
 - 2 つ目の `DNSForwarder`。ホストを 1 つの dnsmasq が受け持ち、
   キャッシュも上位リゾルバも 1 組しか無い

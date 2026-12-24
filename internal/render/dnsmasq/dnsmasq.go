@@ -324,7 +324,7 @@ func interfaceIfname(cfg *config.Config, ref string) string {
 }
 
 // linkIfname is the kernel name of any link resource, plus the reserved name loopback.
-// A PPPoE session and a DS-Lite tunnel put a link on the host named after the resource,
+// PPPoE, DS-Lite and WireGuard links are named after their resources,
 // so only an Interface has a name of its own to look up.
 func linkIfname(cfg *config.Config, ref string) string {
 	if ref == v1alpha1.LoopbackLink {

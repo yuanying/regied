@@ -105,6 +105,11 @@ func (f *fakeFiles) WriteFile(name string, data []byte, mode fs.FileMode) error 
 	return nil
 }
 
+func (f *fakeFiles) WriteNetworkKey(name string, data []byte) error {
+	return f.WriteFile(name, data, 0640)
+}
+func (f *fakeFiles) NetworkKeyOwned(string) (bool, error) { return true, nil }
+
 func (f *fakeFiles) MkdirAll(dir string, mode fs.FileMode) error {
 	f.dirs = append(f.dirs, fmt.Sprintf("%s %04o", dir, mode))
 	return nil

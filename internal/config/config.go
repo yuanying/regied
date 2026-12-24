@@ -45,9 +45,8 @@ func (c *Config) PolicyRouting(name string) (PolicyRouting, bool) {
 	return routing, ok
 }
 
-// ForwardReturn is the routing table and firewall mark that put a port forward's reply
-// back on one uplink, in one family. There is one only for an uplink and family some
-// PortForward is published on.
+// ForwardReturn looks up the table and mark shared by port forwards
+// and WireGuard tunnels for one uplink and family.
 func (c *Config) ForwardReturn(uplink string, family v1alpha1.Family) (ForwardReturn, bool) {
 	for _, r := range c.returns {
 		if r.Uplink == uplink && r.Family == family {
@@ -74,7 +73,7 @@ type Named[S v1alpha1.ResourceSpec] struct {
 }
 
 // ResourcesOf is every resource whose spec has the type S, in document order. It is the
-// typed way round the fact that spec.resources holds twelve different kinds.
+// typed way round the fact that spec.resources holds different kinds.
 func ResourcesOf[S v1alpha1.ResourceSpec](c *Config) []Named[S] {
 	var out []Named[S]
 	for _, resource := range c.order {

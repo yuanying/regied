@@ -53,13 +53,14 @@ func (g Global) SendRedirectsEnabled() bool    { return boolOr(g.SendRedirects, 
 func (g Global) ReceiveRedirectsEnabled() bool { return boolOr(g.ReceiveRedirects, false) }
 func (g Global) SourceValidationEnabled() bool { return boolOr(g.SourceValidation, false) }
 
-// ResourceKind names one of the twelve kinds.
+// ResourceKind names a resource kind.
 type ResourceKind string
 
 const (
 	KindInterface         ResourceKind = "Interface"
 	KindPPPoESession      ResourceKind = "PPPoESession"
 	KindDSLiteTunnel      ResourceKind = "DSLiteTunnel"
+	KindWireGuardTunnel   ResourceKind = "WireGuardTunnel"
 	KindEgressRoutePolicy ResourceKind = "EgressRoutePolicy"
 	KindIPAddressSet      ResourceKind = "IPAddressSet"
 	KindFirewallZone      ResourceKind = "FirewallZone"
@@ -73,7 +74,7 @@ const (
 
 // Kinds is every resource kind, in the order docs/spec/kinds.md lists them.
 var Kinds = []ResourceKind{
-	KindInterface, KindPPPoESession, KindDSLiteTunnel, KindEgressRoutePolicy,
+	KindInterface, KindPPPoESession, KindDSLiteTunnel, KindWireGuardTunnel, KindEgressRoutePolicy,
 	KindIPAddressSet, KindFirewallZone, KindFirewallPolicy, KindSourceNAT,
 	KindPortForward, KindDHCPServer, KindDNSForwarder, KindDNSRecordSet,
 }
@@ -111,7 +112,7 @@ func (r Resource) Ref() string { return string(r.Kind) + "/" + r.Metadata.Name }
 // IsLink reports whether the kind puts a link on the host: the kinds a FirewallZone's
 // linkRefs and a DNSForwarder's listenOn may name.
 func (k ResourceKind) IsLink() bool {
-	return k == KindInterface || k == KindPPPoESession || k == KindDSLiteTunnel
+	return k == KindInterface || k == KindPPPoESession || k == KindDSLiteTunnel || k == KindWireGuardTunnel
 }
 
 // IsUplink reports whether the kind is one that leads outward: the kinds an egressRef
@@ -158,6 +159,8 @@ func (r *Resource) UnmarshalYAML(unmarshal func(any) error) error {
 		return decodeSpec[InterfaceSpec](r, unmarshal)
 	case KindPPPoESession:
 		return decodeSpec[PPPoESessionSpec](r, unmarshal)
+	case KindWireGuardTunnel:
+		return decodeSpec[WireGuardTunnelSpec](r, unmarshal)
 	case KindDSLiteTunnel:
 		return decodeSpec[DSLiteTunnelSpec](r, unmarshal)
 	case KindEgressRoutePolicy:
