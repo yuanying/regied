@@ -13,6 +13,45 @@ const wgConfig = `  resources:
       spec: {addresses: ["2001:db8::1/64"], listenPort: 51820, privateKeyFile: source}
 `
 
+func TestWireGuardRenameReleasesThePortBeforeReload(t *testing.T) {
+	host, files, runner := testHost()
+	files.put("source", base64.StdEncoding.EncodeToString([]byte(strings.Repeat("x", 32))), 0600)
+	engine := New(host, Options{})
+	if _, err := engine.Apply(t.Context(), load(t, wgConfig)); err != nil {
+		t.Fatal(err)
+	}
+	runner.ran = nil
+	runner.output["ip -j link show type wireguard"] = `[{"ifname":"wg0"}]`
+	if _, err := engine.Apply(t.Context(), load(t, strings.Replace(wgConfig, "wg0", "wg1", 1))); err != nil {
+		t.Fatal(err)
+	}
+	cmds := runner.commands()
+	del := slices.Index(cmds, "ip link delete dev wg0")
+	if del < 0 || del >= slices.Index(cmds, "networkctl reload") {
+		t.Fatal(cmds)
+	}
+}
+
+func TestWireGuardKeyPreviewDoesNotPromiseASessionRestart(t *testing.T) {
+	host, files, _ := testHost()
+	files.put("source", base64.StdEncoding.EncodeToString([]byte(strings.Repeat("x", 32))), 0600)
+	engine := New(host, Options{})
+	cfg := load(t, wgConfig)
+	if _, err := engine.Apply(t.Context(), cfg); err != nil {
+		t.Fatal(err)
+	}
+	files.put("source", base64.StdEncoding.EncodeToString([]byte(strings.Repeat("y", 32))), 0600)
+	plan, err := engine.Plan(t.Context(), cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var report strings.Builder
+	Report(&report, plan)
+	if strings.Contains(report.String(), "session will be restarted") || !strings.Contains(report.String(), "WireGuard key") {
+		t.Fatal("wrong key rotation preview")
+	}
+}
+
 func TestWireGuardKeyRotationReloadsWithoutDisclosingEitherKey(t *testing.T) {
 	host, files, runner := testHost()
 	old := base64.StdEncoding.EncodeToString([]byte(strings.Repeat("a", 32)))

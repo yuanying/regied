@@ -35,7 +35,8 @@ func (e *Engine) wireGuardRemovals(plan *Plan) []Step {
 	return steps
 }
 
-// Reload first so networkd no longer wants the link. Recheck its type:
+// Staging has removed the old netdev. Delete the live link before reload
+// so a replacement can bind the same UDP port. Recheck its type:
 // a missing link needs no action, nor does another kind using the old name.
 func (e *Engine) removeWireGuard(ctx context.Context, file string) error {
 	name := strings.TrimSuffix(strings.TrimPrefix(path.Base(file), networkd.FilePrefix), ".key")

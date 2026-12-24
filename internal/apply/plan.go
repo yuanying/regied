@@ -178,7 +178,8 @@ type FileChange struct {
 
 	// Secret says the content holds a credential. Such a file is written, but never
 	// printed and never diffed (ADR 0003).
-	Secret bool
+	Secret       bool
+	wireGuardKey bool
 
 	// Withheld says the content is not known, only that the file would be written and
 	// with what mode. Nothing writes such a file; only `regied render` produces one.
@@ -853,6 +854,7 @@ func (e *Engine) ownedDirs() []ownedDir {
 func (e *Engine) applyPolicy(change *FileChange) {
 	if e.networkKey(change.Path) {
 		change.Secret = true
+		change.wireGuardKey = true
 		// Keep proof of ownership until the live link is gone, including on a failed turn.
 		change.Deferred = change.Kind == ChangeRemove
 		return
@@ -1121,6 +1123,8 @@ func (e *Engine) steps(ctx context.Context, plan *Plan, rendered *rendering) []S
 		})
 	}
 
+	// Free the old listener before networkd brings up a renamed tunnel.
+	steps = append(steps, e.wireGuardRemovals(plan)...)
 	if changedWhere(plan, func(path string) bool { return e.readByNetworkd(path) }) {
 		// Reload, never restart: restarting networkd takes the links down, and the
 		// PPPoE link's file is only safe to reload because it says KeepConfiguration
@@ -1134,7 +1138,6 @@ func (e *Engine) steps(ctx context.Context, plan *Plan, rendered *rendering) []S
 			Owed:    true,
 		})
 	}
-	steps = append(steps, e.wireGuardRemovals(plan)...)
 	steps = append(steps, e.udevSteps(plan, rendered)...)
 
 	// A unit that was written is one systemd has to be told about before anything is

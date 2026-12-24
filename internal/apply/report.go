@@ -144,6 +144,8 @@ func secretVerdict(change FileChange) string {
 		return "nothing was read from this host, so whether it would change is not known"
 	case change.Kind == ChangeCreate:
 		return "there was no such file before"
+	case change.wireGuardKey:
+		return "the WireGuard key file would be replaced and networkd reloaded"
 	default:
 		return "its content or mode would change, so the session will be restarted"
 	}
