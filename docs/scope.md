@@ -27,11 +27,10 @@ reason for it to live inside regied.
 
 ### VPN termination
 
-No IPsec, L2TP, WireGuard, or Tailscale. regied does not terminate tunnels other than the
-IPv4-over-IPv6 tunnel it needs for the uplink itself.
-
-A configuration that opens firewall holes for a VPN without anything terminating it is
-worse than having neither, so the holes are not modeled either.
+Only the responding end of client-initiated WireGuard is in scope. No site-to-site VPN,
+IPsec, L2TP or Tailscale. Opening a firewall hole without a VPN to terminate is worse
+than having neither. Declaring a listener opens no hole automatically: the operator
+decides who can reach it.
 
 ### Dynamic routing
 

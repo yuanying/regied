@@ -35,7 +35,7 @@ apiGroup にプロジェクト名を入れないのは意図的である。バ�
 
 | フィールド | 必須 | 値 |
 |---|---|---|
-| `kind` | はい | [`kinds.md`](kinds.md) の 12 kind のいずれか |
+| `kind` | はい | [`kinds.md`](kinds.md) の 13 kind のいずれか |
 | `metadata.name` | はい | kind の中で一意。他のリソースから参照される |
 | `spec` | はい | kind ごとに異なる |
 
@@ -52,12 +52,12 @@ apiGroup にプロジェクト名を入れないのは意図的である。バ�
 |---|---|
 | `interfaceRef`、`underlayRef` | `Interface` |
 | `egressRef` | 回線 —— `PPPoESession` または `DSLiteTunnel` |
-| `linkRefs` | リンクリソースの一覧 —— `Interface` / `PPPoESession` / `DSLiteTunnel` |
+| `linkRefs` | リンクリソースの一覧 —— `Interface` / `PPPoESession` / `DSLiteTunnel` / `WireGuardTunnel` |
 | `from`、`to` | `FirewallZone`、または予約名 `self` |
 | `addressSetRefs` | `IPAddressSet` の一覧 |
 
 以下 2 つの総称を使う。**リンクリソース**とは、ホストにリンクを作る kind
-（`Interface` / `PPPoESession` / `DSLiteTunnel`）のことである。**回線**とは
+（`Interface` / `PPPoESession` / `DSLiteTunnel` / `WireGuardTunnel`）のことである。**回線**とは
 `PPPoESession` または `DSLiteTunnel`、すなわち外に向かうリンクリソースであり、
 NAT とポリシールーティングが指せるのはこれだけである。
 
@@ -103,6 +103,7 @@ strict なリバースパスフィルタはまさにそれを落とす。有効�
 | 静的ルート | `Interface` | systemd-networkd |
 | プレフィックス委譲、ルーター広告 | `Interface` | systemd-networkd |
 | IPv4 over IPv6 のトンネル | `DSLiteTunnel` | systemd-networkd |
+| WireGuard の応答側 | `WireGuardTunnel` | systemd-networkd |
 | ルーティングポリシールールとそのテーブル | `EgressRoutePolicy` | systemd-networkd |
 | PPPoE の回線 | `PPPoESession` | pppd |
 | 発呼したアドレスを、ファイアウォールの回線セットに入れること | `PPPoESession` | pppd の ip-up / ip-down フック |
@@ -260,7 +261,7 @@ DNS レコードは、失敗しても周回をまったく止めない唯一の�
 | 政策のテーブルに入るデフォルトルート | 政策の `egressRef` | できない |
 | マークからテーブルへのルーティングポリシールール | 政策 | できない |
 | ポートフォワードのためのファイアウォールの穴 | `PortForward` | できる（`spec.openFirewall: false`） |
-| ポートフォワードが公開されている回線とファミリの組ごとのルーティングテーブルとファイアウォールマーク | `PortForward` | できない |
+| 戻りの回線とファミリの組ごとのテーブルとマーク（WireGuard は IPv4）。WireGuard では先に main の既定以外の経路を引く | `PortForward`、`egressRef` 付きの `WireGuardTunnel` | できない |
 | そのテーブルに入るデフォルトルート、それを選ぶルーティングポリシールール、転送された接続にマークを保存し戻りで復元するルール | `PortForward` | できない |
 | 政策の先頭に置く状態追跡のルール | `FirewallPolicy` | できる（`spec.stateful: false`） |
 
@@ -310,7 +311,7 @@ DNS レコードは、失敗しても周回をまったく止めない唯一の�
 
 参照が解けること・必須フィールドがあることに加えて、regied は次を拒否する。
 
-- `sourceValidation: true` と `EgressRoutePolicy` の同居
+- `sourceValidation: true` と `EgressRoutePolicy` の同居、または `egressRef` を持つ `WireGuardTunnel` との同居
 - 同じファミリで `priority` が重複する `EgressRoutePolicy`
 - `from` と `to` が同じ `FirewallPolicy` が 2 つ
 - `ifname` が他のインターフェースの `bridge.members` に現れ、かつアドレスも持つ `Interface`
@@ -334,7 +335,7 @@ DNS レコードは、失敗しても周回をまったく止めない唯一の�
 - `aftrHost` と `aftrAddress` の両方を持つ `DSLiteTunnel`
 - そのどちらも持たない `DSLiteTunnel`
 - ホストのリンク名になる名前が 15 文字を超えるもの。カーネルが保持できるのはそこまでである。
-  対象は `Interface` の `ifname` と `bridge.members`、`PPPoESession` と `DSLiteTunnel` の
+  対象は `Interface` の `ifname` と `bridge.members`、`PPPoESession`、`DSLiteTunnel`、`WireGuardTunnel` の
   `metadata.name`
 - 2 つ目の `DNSForwarder`。ホストを 1 つの dnsmasq が受け持ち、
   キャッシュも上位リゾルバも 1 組しか無い

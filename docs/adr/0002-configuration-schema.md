@@ -1,5 +1,9 @@
 # ADR 0002: The shape of the configuration schema
 
+Extended by [ADR 0027](0027-wireguard-responder.md): the WireGuard responder is a link.
+It shares the uplink mark and table with port forwards, consulting non-default routes
+in main before that table.
+
 - Status: Accepted (2026-08-30)
 - Supersedes the provisional kind list drawn up before ADR 0008
 

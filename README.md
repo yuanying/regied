@@ -57,6 +57,7 @@ regied is being built against a working configuration with these seven areas:
 
 - **PPPoE** — the primary uplink
 - **DS-Lite** — ipip6 tunnel, IPv4 over IPv6
+- **WireGuard** — terminate tunnels initiated by remote clients
 - **Policy routing** — pick an uplink by source range, with destination exclusions
 - **NAT** — masquerade, port forwarding, hairpin
 - **nftables firewall** — IPv4 and IPv6, with named address sets
@@ -98,7 +99,7 @@ yet.
 ## Configuration
 
 Configuration is a single YAML file listing resources, in the style of Kubernetes custom
-resources: `kind: NetworkConfig`, host-wide switches in `spec.global`, and twelve
+resources: `kind: NetworkConfig`, host-wide switches in `spec.global`, and thirteen
 resource kinds in `spec.resources[]`.
 
 - [`docs/spec/configuration.md`](docs/spec/configuration.md) — the document, references

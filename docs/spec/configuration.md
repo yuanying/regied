@@ -36,7 +36,7 @@ Each entry of `spec.resources` has:
 
 | Field | Required | Value |
 |---|---|---|
-| `kind` | yes | One of the twelve kinds in [`kinds.md`](kinds.md) |
+| `kind` | yes | One of the thirteen kinds in [`kinds.md`](kinds.md) |
 | `metadata.name` | yes | Unique within the kind. Referred to by other resources |
 | `spec` | yes | Kind-specific |
 
@@ -54,12 +54,12 @@ repeated in the value.
 |---|---|
 | `interfaceRef`, `underlayRef` | an `Interface` |
 | `egressRef` | an uplink: a `PPPoESession` or a `DSLiteTunnel` |
-| `linkRefs` | a list of link resources: `Interface`, `PPPoESession`, `DSLiteTunnel` |
+| `linkRefs` | a list of link resources: `Interface`, `PPPoESession`, `DSLiteTunnel`, `WireGuardTunnel` |
 | `from`, `to` | a `FirewallZone`, or the reserved name `self` |
 | `addressSetRefs` | a list of `IPAddressSet` |
 
 Two collective terms are used throughout. A **link resource** is any kind that puts a
-link on the host — `Interface`, `PPPoESession`, `DSLiteTunnel`. An **uplink** is a
+link on the host — `Interface`, `PPPoESession`, `DSLiteTunnel`, `WireGuardTunnel`. An **uplink** is a
 `PPPoESession` or a `DSLiteTunnel`: a link resource that leads outward, and therefore one
 that NAT and policy routing can point at.
 
@@ -106,6 +106,7 @@ applied at boot, which would enable forwarding before the firewall exists.
 | Static routes | `Interface` | systemd-networkd |
 | Prefix delegation, router advertisement | `Interface` | systemd-networkd |
 | IPv4-over-IPv6 tunnel | `DSLiteTunnel` | systemd-networkd |
+| WireGuard responder | `WireGuardTunnel` | systemd-networkd |
 | Routing policy rule and its table | `EgressRoutePolicy` | systemd-networkd |
 | PPPoE session | `PPPoESession` | pppd |
 | The address a session dials with, into the firewall's uplink set | `PPPoESession` | pppd's ip-up and ip-down hooks |
@@ -272,7 +273,7 @@ Some things the operator would otherwise have to keep consistent by hand are der
 | The default route inside a policy's table | the policy's `egressRef` | no |
 | The routing policy rule mapping mark to table | the policy | no |
 | The firewall opening for a port forward | `PortForward` | yes, `spec.openFirewall: false` |
-| A routing table and a firewall mark per uplink and family that a port forward is published on | `PortForward` | no |
+| A table and mark per return uplink and family (IPv4 for WireGuard); for WireGuard, first consult non-default routes in main | `PortForward`, `WireGuardTunnel` with `egressRef` | no |
 | The default route inside that table, the routing policy rule selecting it, and the rules that save the mark on a forwarded connection and restore it on the reply | `PortForward` | no |
 | The stateful accept and invalid drop at the top of a policy | `FirewallPolicy` | yes, `spec.stateful: false` |
 
@@ -326,7 +327,7 @@ gone missing since must not look like a declaration this version of regied refus
 
 Beyond references resolving and required fields being present, regied rejects:
 
-- `sourceValidation: true` together with any `EgressRoutePolicy`
+- `sourceValidation: true` together with any `EgressRoutePolicy` or a `WireGuardTunnel` with `egressRef`
 - two `EgressRoutePolicy` resources with the same `priority` and the same family
 - two `FirewallPolicy` resources with the same `from` and `to`
 - an `Interface` whose `ifname` appears in another interface's `bridge.members` and
@@ -355,7 +356,7 @@ Beyond references resolving and required fields being present, regied rejects:
 - a `DSLiteTunnel` carrying neither
 - a name that becomes a link on the host and is longer than 15 characters, which is all
   the kernel holds: an `Interface`'s `ifname` and its `bridge.members`, and the
-  `metadata.name` of a `PPPoESession` or a `DSLiteTunnel`
+  `metadata.name` of a `PPPoESession`, `DSLiteTunnel` or `WireGuardTunnel`
 - a second `DNSForwarder`. One dnsmasq serves the host, and it has one cache and one set
   of upstreams
 - a `FirewallZone` named `self`

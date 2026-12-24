@@ -1,14 +1,14 @@
 # リソース kind
 
-12 個の kind。これを収める文書の形は [`configuration.md`](configuration.md)、
+13 個の kind。これを収める文書の形は [`configuration.md`](configuration.md)、
 なぜこの顔ぶれなのかは、最初の 11 個を決めた
 [ADR 0002](../adr/0002-configuration-schema.md) と、12 個目についての
 [ADR 0019](../adr/0019-uplink-address-in-dns-records.md) にある。
 
 英語が正である。[docs/spec/kinds.md](../../spec/kinds.md) を参照。
 
-以下、**リンクリソース**とはホストにリンクを作る 3 つの kind
-（`Interface` / `PPPoESession` / `DSLiteTunnel`）を、**回線**とは
+以下、**リンクリソース**とはホストにリンクを作る 4 つの kind
+（`Interface` / `PPPoESession` / `DSLiteTunnel` / `WireGuardTunnel`）を、**回線**とは
 `PPPoESession` または `DSLiteTunnel` を指す。
 
 | kind | バックエンド | 参照される名前 |
@@ -16,6 +16,7 @@
 | [`Interface`](#interface) | systemd-networkd | `interfaceRef`、`underlayRef`、`linkRefs` |
 | [`PPPoESession`](#pppoesession) | pppd | `egressRef`、`linkRefs` |
 | [`DSLiteTunnel`](#dslitetunnel) | systemd-networkd | `egressRef`、`linkRefs` |
+| [`WireGuardTunnel`](#wireguardtunnel) | systemd-networkd | `linkRefs`, `listenOn` |
 | [`EgressRoutePolicy`](#egressroutepolicy) | nftables + systemd-networkd | — |
 | [`IPAddressSet`](#ipaddressset) | nftables | `addressSetRefs` |
 | [`FirewallZone`](#firewallzone) | nftables | `from`、`to` |
@@ -427,6 +428,31 @@ RFC 6334 のオプション 64 は AFTR の名前を運ぶ。つまり届くの�
 
 ---
 
+## WireGuardTunnel
+
+端末から張る VPN の応答側。リンク名は `metadata.name`（15 バイトまで）。回線ではない。
+[ADR 0027](../adr/0027-wireguard-responder.md)
+
+| フィールド | 必須 | 意味 |
+|---|---|---|
+| `listenPort` | はい | 待ち受ける UDP ポート（1–65535） |
+| `privateKeyFile` | はい | 秘密鍵ファイルのパス。base64 で表した 32 バイトの鍵。欠落、読めない、空、形式不正は検証エラー |
+| `egressRef` | いいえ | 外側の IPv4 を送る `PPPoESession`。着信できない `DSLiteTunnel` は指定不可。`sourceValidation` は無効にする |
+| `mtu` | いいえ | 既定は指定回線の MTU から 80 を引いた値。指定しなければ 1420 |
+| `addresses` | はい | プレフィックス長付きのリテラル IP アドレスのリスト（1 個以上） |
+| `peers` | いいえ | 許可する端末のリスト。省略すると誰も許可しない |
+
+各 peer に一意の診断用 `name`、一意の `publicKey`（base64 の 32 バイト）、
+1 個以上の CIDR のリスト `allowedIPs` が要る。各 CIDR は上記アドレスのいずれかのネットワーク内に収め、
+トンネル自身のアドレスを含めず、他の peer と重ねない。直結経路だけで届けるためである。
+拠点間接続、接続先の指定、事前共有鍵、キープアライブは扱わない。
+
+適用時に鍵を root:systemd-network、0640 で複製し、networkd の `PrivateKeyFile` は複製を指す。
+待ち受けポートも復号後の転送も自動では許可しない。回線を指定するとソケットの印で
+まず main の既定以外の経路（LAN 内の端末など）を引き、無ければ回線の表を引く。省略時は通常の経路を使う。
+
+---
+
 ## EgressRoutePolicy
 
 ある種別のトラフィックがどの回線から出るか。トラフィックを特定する**判定**と、
@@ -508,7 +534,7 @@ RFC 6334 のオプション 64 は AFTR の名前を運ぶ。つまり届くの�
 
 | フィールド | 必須 | 値 |
 |---|---|---|
-| `linkRefs` | はい | リンクリソースの名前 —— `Interface` / `PPPoESession` / `DSLiteTunnel` |
+| `linkRefs` | はい | リンクリソースの名前 —— `Interface` / `PPPoESession` / `DSLiteTunnel` / `WireGuardTunnel` |
 
 **`wan` や `lan` はただのゾーン名であって、スキーマが知っている概念ではない**
 （[ADR 0009](../adr/0009-ownership-boundary.md)）。ルーターでないホストは、
@@ -567,8 +593,9 @@ established / related を accept し、invalid を drop する。政策ごとに
 
 ルールとファミリの合わないアドレス集合を参照するのは検証エラー。
 
-**落とすと静かに壊れる**ので知っておく価値のあるルールが 2 つある。
+**落とすと静かに壊れる**ので知っておく価値のあるルールが 3 つある。
 
+- **接続元のゾーンから `self` への UDP 宛先 `listenPort`** が無いと WireGuard の接続を受けられない。
 - **上流ゾーンから `self` への `protocol: ipip`** が無いと、DS-Lite のトンネルが
   そもそも上がらない。カプセル化されたパケットはこのホスト宛に届く
 - **上流ゾーンから `self` への udp 宛先ポート 546** が無いと、DHCPv6 クライアントが

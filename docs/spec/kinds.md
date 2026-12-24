@@ -1,14 +1,14 @@
 # Resource kinds
 
-Twelve kinds. The document that contains them is described in
+Thirteen kinds. The document that contains them is described in
 [`configuration.md`](configuration.md); why these and not others is in
 [ADR 0002](../adr/0002-configuration-schema.md), which settled the first eleven, and in
 [ADR 0019](../adr/0019-uplink-address-in-dns-records.md) for the twelfth.
 
 日本語版は [docs/ja/spec/kinds.md](../ja/spec/kinds.md) にあります。
 
-Throughout, a **link resource** means an `Interface`, a `PPPoESession` or a
-`DSLiteTunnel` — the three kinds that put a link on the host. An **uplink** means a
+Throughout, a **link resource** means an `Interface`, a `PPPoESession`, a
+`DSLiteTunnel` or a `WireGuardTunnel` — the four kinds that put a link on the host. An **uplink** means a
 `PPPoESession` or a `DSLiteTunnel`.
 
 | Kind | Backend | Referred to by |
@@ -16,6 +16,7 @@ Throughout, a **link resource** means an `Interface`, a `PPPoESession` or a
 | [`Interface`](#interface) | systemd-networkd | `interfaceRef`, `underlayRef`, `linkRefs` |
 | [`PPPoESession`](#pppoesession) | pppd | `egressRef`, `linkRefs` |
 | [`DSLiteTunnel`](#dslitetunnel) | systemd-networkd | `egressRef`, `linkRefs` |
+| [`WireGuardTunnel`](#wireguardtunnel) | systemd-networkd | `linkRefs`, `listenOn` |
 | [`EgressRoutePolicy`](#egressroutepolicy) | nftables + systemd-networkd | — |
 | [`IPAddressSet`](#ipaddressset) | nftables | `addressSetRefs` |
 | [`FirewallZone`](#firewallzone) | nftables | `from`, `to` |
@@ -446,6 +447,33 @@ validation error.
 
 ---
 
+## WireGuardTunnel
+
+The responding end of a client-initiated VPN. The link is named after `metadata.name` (up to 15 bytes). It is not an uplink.
+[ADR 0027](../adr/0027-wireguard-responder.md)
+
+| Field | Required | Meaning |
+|---|---|---|
+| `listenPort` | yes | UDP listening port (1–65535) |
+| `privateKeyFile` | yes | Path to a base64-encoded 32-byte private key. Missing, unreadable, empty or malformed files fail validation |
+| `egressRef` | no | The `PPPoESession` for outer IPv4 traffic. A `DSLiteTunnel` cannot receive inbound traffic and is refused. Requires `sourceValidation` off |
+| `mtu` | no | Defaults to the named uplink's MTU less 80, or 1420 without one |
+| `addresses` | yes | One or more literal IP addresses with prefix lengths |
+| `peers` | no | List of allowed clients. Omitting it admits nobody |
+
+Each peer requires a unique diagnostic `name`, a unique `publicKey` (32 bytes in base64)
+and `allowedIPs`, a nonempty list of CIDRs. Each must fit within one address network,
+exclude the tunnel's addresses and not overlap another peer's ranges. Connected routes
+then suffice. No site-to-site routing, endpoint, preshared key or keepalive.
+
+At apply time regied copies the key as root:systemd-network, mode 0640. networkd's
+`PrivateKeyFile` points to this copy. Neither the listening port nor forwarding of
+decrypted traffic is opened automatically. With an uplink the socket mark selects
+non-default routes in main first (including clients on the LAN), then the uplink's
+table. Without one, ordinary routing applies.
+
+---
+
 ## EgressRoutePolicy
 
 Which uplink a class of traffic leaves by. One resource covers both halves: the match
@@ -529,7 +557,7 @@ Backend: an nftables set of interface names.
 
 | Field | Required | Value |
 |---|---|---|
-| `linkRefs` | yes | Names of link resources — `Interface`, `PPPoESession`, `DSLiteTunnel` |
+| `linkRefs` | yes | Names of link resources — `Interface`, `PPPoESession`, `DSLiteTunnel`, `WireGuardTunnel` |
 
 `wan` and `lan` are ordinary names for ordinary zones, not concepts the schema knows
 ([ADR 0009](../adr/0009-ownership-boundary.md)). A host that is not a router names its
@@ -587,8 +615,9 @@ Only one policy may exist for a given `from` and `to`.
 
 An address set whose family does not match the rule's is a validation error.
 
-Two rules are worth knowing about because leaving them out breaks something silently.
+Three rules are worth knowing about because leaving them out breaks something silently.
 
+- **UDP to `listenPort` from the initiating zone to `self`** admits WireGuard handshakes.
 - **`protocol: ipip` from the upstream zone to `self`** is what lets a DS-Lite tunnel
   come up at all: the encapsulated packets arrive addressed to this host.
 - **`udp` destination port 546 from the upstream zone to `self`** is what lets the

@@ -55,6 +55,7 @@ regied は、次の 7 領域を持つ実際に動いている構成を相手に�
 
 - **PPPoE** — メインの上位回線
 - **DS-Lite** — ipip6 トンネル、IPv4 over IPv6
+- **WireGuard** — 端末から張る VPN の応答側
 - **ポリシールーティング** — 送信元レンジで出口を選ぶ。宛先の除外つき
 - **NAT** — masquerade、ポートフォワード、hairpin
 - **nftables ファイアウォール** — IPv4 / IPv6、名前付きアドレス集合
@@ -93,7 +94,7 @@ networkd は有効にしておく必要があり、ルーターのリンクを�
 ## 設定
 
 設定はリソースを並べた 1 つの YAML ファイルで、Kubernetes のカスタムリソース風の書式を取る。
-`kind: NetworkConfig`、ホスト全体のスイッチを `spec.global`、12 個のリソース kind を
+`kind: NetworkConfig`、ホスト全体のスイッチを `spec.global`、13 個のリソース kind を
 `spec.resources[]` に並べる。
 
 - [`docs/ja/spec/configuration.md`](docs/ja/spec/configuration.md) — 文書の形、
