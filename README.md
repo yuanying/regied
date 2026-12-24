@@ -30,6 +30,7 @@ This split is the point of the project, so it comes first. The reasoning is in
 | Static routes (IPv4 / IPv6, with table selection) | systemd-networkd |
 | Routing policy rules (firewall mark → table) | systemd-networkd |
 | ip6tnl tunnels (DS-Lite) | systemd-networkd |
+| WireGuard responder | systemd-networkd |
 | DHCPv6 prefix delegation, RA / SLAAC advertisement | systemd-networkd |
 | DHCP server, RA options, conditional DNS forwarding | dnsmasq |
 | Pointing the host's own resolver at dnsmasq, when a `DNSForwarder` listens on `loopback` | systemd-networkd, read by systemd-resolved |
@@ -452,12 +453,12 @@ Tests are split by the privileges they need.
 |---|---|---|
 | unit tests | `make test` | the Go toolchain, nothing else |
 | netns integration tests | `make test-netns-docker` | Docker (starts a privileged container) |
-| netns integration tests, directly | `make test-netns` | root / CAP_NET_ADMIN and `nft`, `pppd`, `pppoe-server`, `socat`, `kea-dhcp6`, and `dhcpcd` for the reference router |
+| netns integration tests, directly | `make test-netns` | root / CAP_NET_ADMIN and `nft`, `pppd`, `pppoe-server`, `socat`, `kea-dhcp6`, `wg`, `ping`, and `dhcpcd` for the reference router |
 | netns integration tests, with regied under test | `make test-netns-regied REGIED_NETNS_MGMT_IF=<interface>` | root on a host with systemd, such as a Debian 13 VM: real systemd-networkd, pppd and nftables |
 
 The integration tests build a pseudo-WAN out of network namespaces — a PPPoE server,
 a DS-Lite AFTR, a DHCPv6 server delegating a prefix, and reachability servers — run a
-router inside it, and check the following ten things from the outside.
+router inside it, and check the following from the outside.
 
 1. Outbound traffic gets through over PPPoE
 2. Outbound traffic gets through over DS-Lite
@@ -473,6 +474,8 @@ router inside it, and check the following ten things from the outside.
     prefixes in turn, IPv4 over DS-Lite works, a published host inside the prefix and a
     subnet routed to it answer from outside, and the host beside it is dropped. While
     nothing is delegated, nothing inside the prefix answers and PPPoE keeps working
+11. WireGuard over PPPoE reaches a hidden IPv6 LAN host from outside. The same
+    endpoint also answers from the LAN, but not for an unknown key
 
 They need root and commands that a development environment normally lacks, so they
 sit behind the `netns` build tag; `go test ./...` does not pick them up. Use
@@ -488,8 +491,8 @@ indistinguishable from a pass. A bare `go test -tags netns` skips instead, and
 
 Everything that assembles the router lives in one script, selected by the
 `REGIED_NETNS_ROUTER_SETUP` environment variable. The default is a reference router
-assembled by hand out of `ip` and `nft`, and `make test-netns-docker` runs that one. It
-stays as the proof that the testbed itself can judge the seven checks
+assembled by hand out of `ip`, `wg` and `nft`, and `make test-netns-docker` runs that one. It
+stays as the proof that the testbed itself can judge the checks
 ([ADR 0010](docs/adr/0010-netns-testbed.md)), which is what makes a failure against regied
 mean something. The contract a setup script has to satisfy is in the same record.
 
@@ -525,7 +528,7 @@ be `192.168.0.1`: that is the test LAN's router address, which the device under 
 for itself, and the probe would then reach the host instead of the gateway. Building the
 VM is outside the scope of this README.
 
-The host also needs `kea-dhcp6` and `socat`. Debian confines `kea-dhcp6` with an AppArmor
+The host also needs `kea-dhcp6`, `socat`, `wg`, `ping` and kernel WireGuard support. Debian confines `kea-dhcp6` with an AppArmor
 profile that lets it open only the distribution's own file names; on a test host, put that
 profile in complain mode or unload it, or the topology refuses to come up.
 

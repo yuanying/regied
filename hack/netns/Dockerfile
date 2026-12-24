@@ -22,6 +22,7 @@ RUN apt-get update \
         procps \
         socat \
         tcpdump \
+        wireguard-tools \
     && rm -rf /var/lib/apt/lists/*
 
 # Installing the package starts a resident dnsmasq. The testbed starts its own inside

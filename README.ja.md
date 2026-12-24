@@ -28,6 +28,7 @@ regied はそれらに指示を出し、誰も持っていない層（nftables �
 | 静的ルート（IPv4 / IPv6、テーブル指定込み） | systemd-networkd |
 | ルーティングポリシールール（マーク → テーブル） | systemd-networkd |
 | ip6tnl トンネル（DS-Lite） | systemd-networkd |
+| WireGuard の応答側 | systemd-networkd |
 | DHCPv6-PD、RA / SLAAC の配布 | systemd-networkd |
 | DHCP サーバー、RA のオプション、条件付き DNS フォワード | dnsmasq |
 | `DNSForwarder` が `loopback` で聞くとき、ホスト自身のリゾルバを dnsmasq に向けること | systemd-networkd。systemd-resolved が読む |
@@ -430,12 +431,12 @@ DUID ファイル。たいてい勝手に解消する。`failing` は失敗し�
 |---|---|---|
 | ユニットテスト | `make test` | Go ツールチェインだけ |
 | netns 統合テスト | `make test-netns-docker` | Docker（特権コンテナを起動する） |
-| netns 統合テスト（直接） | `make test-netns` | root / CAP_NET_ADMIN と nft / pppd / pppoe-server / socat / kea-dhcp6、参照実装には dhcpcd |
+| netns 統合テスト（直接） | `make test-netns` | root / CAP_NET_ADMIN と nft / pppd / pppoe-server / socat / kea-dhcp6 / wg / ping、参照実装には dhcpcd |
 | netns 統合テスト（regied を被試験機に） | `make test-netns-regied REGIED_NETNS_MGMT_IF=<管理 IF 名>` | systemd のあるホスト（Debian 13 の VM など）の root。本物の systemd-networkd / pppd / nftables |
 
 netns 統合テストは network namespace で擬似 WAN（PPPoE サーバー、DS-Lite の
 AFTR、プレフィックスを委譲する DHCPv6 サーバー、到達確認用のサーバー）を組み、その中で
-ルーターを動かして次の 10 点を外側から確かめる。
+ルーターを動かして次の点を外側から確かめる。
 
 1. PPPoE 経由で外向き疎通ができる
 2. DS-Lite 経由で外向き疎通ができる
@@ -451,6 +452,8 @@ AFTR、プレフィックスを委譲する DHCPv6 サーバー、到達確認�
     プレフィックスのそれぞれのもとで、DS-Lite の IPv4 が通り、プレフィックスの中の公開した
     ホストとそこへ経路を張ったサブネットが外から応答し、隣のホストは落とされる。何も委譲
     されていない間は、プレフィックスの中の何も応答せず、PPPoE は動き続ける
+11. 外から PPPoE 宛てに WireGuard を張ると非公開の LAN ホストに IPv6 で届く。
+    LAN から同じ接続先にも張れるが、未登録の鍵では通らない
 
 root と、開発環境には入っていない外部コマンドが要るので、build tag `netns` の
 後ろに分離してある。`go test ./...` はこれを拾わない。通常は
@@ -465,9 +468,9 @@ root と、開発環境には入っていない外部コマンドが要るので
 ### 被試験体を差し替える
 
 ルーターを組み立てる処理は 1 つのスクリプトに閉じ込めてあり、環境変数
-`REGIED_NETNS_ROUTER_SETUP` で差し替えられる。既定は手書きの `ip` と `nft` で
+`REGIED_NETNS_ROUTER_SETUP` で差し替えられる。既定は手書きの `ip`、`wg`、`nft` で
 組んだ参照実装で、`make test-netns-docker` が回すのはこちらである。テストベッド自身が
-7 検査を判定できることの証明として残してあり
+各検査を判定できることの証明として残してあり
 （[ADR 0010](docs/ja/adr/0010-netns-testbed.md)）、regied に対する失敗が意味を持つのは
 そのおかげである。組み立てスクリプトが満たすべき約束も同じ記録にある。
 
@@ -500,7 +503,7 @@ root で走らせる。被試験機はホスト自身のルート network namesp
 付けるため、疎通確認がゲートウェイではなく自分自身に届いてしまう。VM の作り方はこの
 README の範囲外である。
 
-ホストには `kea-dhcp6` と `socat` も要る。Debian は `kea-dhcp6` を AppArmor のプロファイルで
+ホストには `kea-dhcp6`、`socat`、`wg`、`ping` と WireGuard 対応カーネルも要る。Debian は `kea-dhcp6` を AppArmor のプロファイルで
 縛り、ディストリビューション自身のファイル名しか開けないようにしている。試験用のホストでは
 このプロファイルを complain モードにするか外すこと。そうしないとトポロジが立ち上がらない。
 

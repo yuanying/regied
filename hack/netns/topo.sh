@@ -40,7 +40,7 @@ require_prerequisites() {
   [[ "$(id -u)" -eq 0 ]] || die "run as root (creating a netns needs CAP_NET_ADMIN)"
 
   local bin
-  for bin in ip nft pppd pppoe-server socat kea-dhcp6; do
+  for bin in ip nft pppd pppoe-server socat kea-dhcp6 wg ping; do
     command -v "${bin}" >/dev/null 2>&1 || die "${bin} not found; use make test-netns-docker"
   done
   [[ -c /dev/ppp ]] || die "/dev/ppp is missing; a PPPoE session cannot be brought up"
@@ -59,7 +59,7 @@ load_modules() {
   # unless something uses it. Loading it from inside the container requires /lib/modules
   # to be passed in (which run-in-docker.sh does).
   local mod
-  for mod in pppoe ip6_tunnel veth; do
+  for mod in pppoe ip6_tunnel veth wireguard; do
     if ! grep -qE "^${mod} " /proc/modules; then
       modprobe "${mod}" 2>/dev/null || log "could not load ${mod}; fine if it is built in"
     fi
@@ -134,6 +134,30 @@ place_client_v6() {
   nse "${NS_CLIENT}" ip -6 addr add "$(delegated_address "${new}" "${PD_DOWNSTREAM_SUBNET_ID}" "${PD_DOWNSTREAM_TOKEN}")/128" dev lo
   nse "${NS_CLIENT}" ip -6 route replace default \
     via "$(delegated_address "${new}" "${PD_LAN_SUBNET_ID}" "${PD_ROUTER_LAN_TOKEN}")" dev cl0
+}
+
+# Generate throwaway keys in the testbed. Only public keys enter the declaration.
+setup_wireguard() {
+  local server
+  (umask 077; wg genkey >"${WG_KEY}")
+  server="$(wg pubkey <"${WG_KEY}")"
+  wg_client "${NS_INTERNET}" wg-client "${WG_REMOTE}" "${server}"
+  wg_client "${NS_CLIENT}" wg-client "${WG_LOCAL}" "${server}"
+  wg_client "${NS_CLIENT}" wg-unknown "${WG_LOCAL}" "${server}"
+  WG_REMOTE_PUBLIC="$(nse "${NS_INTERNET}" wg show wg-client public-key)"
+  WG_LOCAL_PUBLIC="$(nse "${NS_CLIENT}" wg show wg-client public-key)"
+  export WG_REMOTE_PUBLIC WG_LOCAL_PUBLIC
+}
+
+wg_client() {
+  local ns="$1" link="$2" address="$3" server="$4"
+  nse "${ns}" ip link add "${link}" type wireguard
+  wg genkey | nse "${ns}" wg set "${link}" private-key /dev/stdin peer "${server}" \
+    endpoint "${PPPOE_REMOTE_IP}:${WG_PORT}" allowed-ips ::/0
+  nse "${ns}" ip -6 addr add "${address}/128" dev "${link}"
+  nse "${ns}" ip link set "${link}" up
+  # No connected /64: the LAN host must return remote-client traffic via the router.
+  nse "${ns}" ip -6 route add "${WG_SERVER}/128" dev "${link}" metric "$([[ "${link}" == wg-client ]] && echo 10 || echo 20)"
 }
 
 setup_internet() {
@@ -511,6 +535,7 @@ up() {
   setup_internet
   setup_wan
   setup_client
+  setup_wireguard
   place_client_v6 "" "${PD_FIRST}"
   start_services
   start_kea "${PD_FIRST}"
