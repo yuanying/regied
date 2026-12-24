@@ -214,6 +214,16 @@ func (r *renderer) renderPolicyRouting(u *unit, egress string) {
 // rather than by the one the answering host's own traffic does (ADR 0020).
 func (r *renderer) renderForwardReturnRouting(u *unit, egress string) {
 	for _, ret := range r.returns[egress] {
+		if ret.WireGuard {
+			// A roaming client can reach the same endpoint from the LAN.
+			// Look for a specific route before the uplink default (ADR 0027).
+			rule := u.section("RoutingPolicyRule")
+			rule.set("Family", string(ret.Family))
+			rule.setInt("FirewallMark", int(ret.Mark))
+			rule.set("Table", "main")
+			rule.setInt("SuppressPrefixLength", 0)
+			rule.setInt("Priority", ret.Table-1)
+		}
 		renderTableAndRule(u, ret.Family, ret.Table, ret.Mark)
 	}
 }

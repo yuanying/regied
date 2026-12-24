@@ -414,7 +414,12 @@ func (r *renderer) renderMarkChain(ruleset *Ruleset) {
 // connection to the host itself is not marked (ADR 0020). It does not return; the packet
 // goes on to the policies, where an outside source matches nothing.
 func (r *renderer) forwardReturnRules() []Rule {
-	returns := r.cfg.ForwardReturns()
+	var returns []config.ForwardReturn
+	for _, ret := range r.cfg.ForwardReturns() {
+		if ret.PortForward {
+			returns = append(returns, ret)
+		}
+	}
 	if len(returns) == 0 {
 		return nil
 	}
@@ -772,7 +777,7 @@ func (r *renderer) linkName(ref string) (string, bool) {
 			return spec.Ifname, true
 		}
 	}
-	for _, kind := range []v1alpha1.ResourceKind{v1alpha1.KindPPPoESession, v1alpha1.KindDSLiteTunnel} {
+	for _, kind := range []v1alpha1.ResourceKind{v1alpha1.KindPPPoESession, v1alpha1.KindDSLiteTunnel, v1alpha1.KindWireGuardTunnel} {
 		if r.cfg.Lookup(kind, ref) != nil {
 			return ref, true
 		}

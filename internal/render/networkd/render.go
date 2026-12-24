@@ -100,6 +100,9 @@ type Omission struct {
 // Runtime carries the values a rendering needs that exist only at apply time. The
 // renderer resolves no names and reads no files; the apply engine fills this in.
 type Runtime struct {
+	// KeyDirectory is where apply installs private keys, normally Dir.
+	KeyDirectory string
+
 	// AFTRAddresses is what each DSLiteTunnel's aftrHost resolved to, by resource name.
 	// A tunnel written with aftrAddress needs no entry.
 	AFTRAddresses map[string]netip.Addr
@@ -135,6 +138,9 @@ func Render(cfg *config.Config, rt Runtime) (*Output, error) {
 	r.checkHostResolverIsCarried()
 	for _, tunnel := range config.ResourcesOf[*v1alpha1.DSLiteTunnelSpec](cfg) {
 		r.renderDSLiteTunnel(tunnel)
+	}
+	for _, tunnel := range config.ResourcesOf[*v1alpha1.WireGuardTunnelSpec](cfg) {
+		r.renderWireGuard(tunnel)
 	}
 	for _, session := range config.ResourcesOf[*v1alpha1.PPPoESessionSpec](cfg) {
 		r.renderPPPoESession(session)
