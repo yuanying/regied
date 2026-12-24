@@ -152,18 +152,23 @@ func (e *Engine) stagingFailure(_ *Plan, step string, cause error) *Error {
 // yet: networkd does not act on a file until it is reloaded, pppd reads its options when
 // it starts, and nft never reads a file by itself.
 func (e *Engine) stage(plan *Plan) error {
+	var keys []FileChange
 	for _, change := range plan.Files {
+		// Install keys after their .netdev files. If rewriting the netdev
+		// fails, the old key still signals that the next turn must retry.
+		if e.networkKey(change.Path) {
+			if wasWritten(change) && !change.Withheld {
+				keys = append(keys, change)
+			}
+			continue
+		}
 		if change.Withheld {
 			// Only a rendering produces one of these, and a rendering is never applied.
 			continue
 		}
 		switch {
-		case change.Kind == ChangeCreate || change.Kind == ChangeUpdate:
-			content, err := plan.contentFor(change)
-			if err != nil {
-				return err
-			}
-			if err := e.write(change, content); err != nil {
+		case wasWritten(change):
+			if err := e.stageFile(plan, change); err != nil {
 				return err
 			}
 		case change.Kind == ChangeRemove && change.Deferred:
@@ -174,7 +179,20 @@ func (e *Engine) stage(plan *Plan) error {
 			}
 		}
 	}
+	for _, change := range keys {
+		if err := e.stageFile(plan, change); err != nil {
+			return err
+		}
+	}
 	return nil
+}
+
+func (e *Engine) stageFile(plan *Plan, change FileChange) error {
+	content, err := plan.contentFor(change)
+	if err != nil {
+		return err
+	}
+	return e.write(change, content)
 }
 
 func (e *Engine) write(change FileChange, content string) error {
@@ -192,6 +210,9 @@ func (e *Engine) write(change FileChange, content string) error {
 	}
 	if err := e.host.Files.MkdirAll(dir, dirMode); err != nil {
 		return fmt.Errorf("cannot create %s: %w", dir, err)
+	}
+	if e.networkKey(change.Path) {
+		return e.host.Files.WriteNetworkKey(change.Path, []byte(content))
 	}
 	if err := e.host.Files.WriteFile(change.Path, []byte(content), change.Mode); err != nil {
 		return fmt.Errorf("cannot write %s: %w", change.Path, err)
@@ -237,6 +258,11 @@ func (e *Engine) run(ctx context.Context, step Step) error {
 		}
 		return nil
 	case StepRemove:
+		if e.networkKey(step.File.Path) {
+			if err := e.removeWireGuard(ctx, step.File.Path); err != nil {
+				return err
+			}
+		}
 		if err := e.host.Files.Remove(step.File.Path); err != nil {
 			return fmt.Errorf("cannot reclaim %s: %w", step.File.Path, err)
 		}

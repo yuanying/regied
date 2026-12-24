@@ -58,12 +58,15 @@ func (v *validator) checkWireGuard(r *v1alpha1.Resource, s *v1alpha1.WireGuardTu
 		}
 	}
 	mtu := s.MTU
+	if mtu == 0 {
+		mtu = 1420
+	}
 	if s.EgressRef != "" {
 		uplink := v.resolveUplink(r, "spec.egressRef", s.EgressRef)
 		if uplink != nil {
 			if p, ok := uplink.Spec.(*v1alpha1.PPPoESessionSpec); !ok {
 				v.errorf(r, "spec.egressRef", "a DSLiteTunnel cannot accept inbound traffic")
-			} else if mtu == 0 {
+			} else if s.MTU == 0 {
 				mtu = p.MTUOrDefault() - 80
 			}
 		}
@@ -78,7 +81,7 @@ func (v *validator) checkWireGuard(r *v1alpha1.Resource, s *v1alpha1.WireGuardTu
 			minMTU = 1280
 		}
 	}
-	if mtu != 0 && (mtu < minMTU || mtu > 65535) {
+	if mtu < minMTU || mtu > 65535 {
 		v.errorf(r, "spec.mtu", "expected an MTU between %d and 65535", minMTU)
 	}
 	names, keys := map[string]bool{}, map[string]bool{}

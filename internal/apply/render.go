@@ -87,7 +87,13 @@ type udevLink struct {
 func (e *Engine) render(cfg *config.Config, runtime *Runtime) (*rendering, error) {
 	out := &rendering{}
 
-	links, err := networkd.Render(cfg, runtime.Networkd)
+	rt := runtime.Networkd
+	rt.KeyDirectory = e.opts.NetworkdDir
+	for _, t := range config.ResourcesOf[*v1alpha1.WireGuardTunnelSpec](cfg) {
+		key, ok := runtime.wireGuardKeys[t.Name]
+		out.artifacts = append(out.artifacts, artifact{Path: rt.KeyPath(t.Name), Mode: 0640, Content: key, Secret: true, Withheld: !ok})
+	}
+	links, err := networkd.Render(cfg, rt)
 	if err != nil {
 		return nil, err
 	}
@@ -254,6 +260,9 @@ func linkSwitches(cfg *config.Config) []kernelSwitch {
 	var out []kernelSwitch
 	for _, iface := range config.ResourcesOf[*v1alpha1.InterfaceSpec](cfg) {
 		out = append(out, kernelSwitch{"net.ipv4.conf." + sysctlName(iface.Spec.Ifname) + ".rp_filter", reversePath})
+	}
+	for _, t := range config.ResourcesOf[*v1alpha1.WireGuardTunnelSpec](cfg) {
+		out = append(out, kernelSwitch{"net.ipv4.conf." + sysctlName(t.Name) + ".rp_filter", reversePath})
 	}
 	for _, uplink := range uplinkResources(cfg) {
 		out = append(out, kernelSwitch{"net.ipv4.conf." + sysctlName(uplink.ifname) + ".rp_filter", reversePath})

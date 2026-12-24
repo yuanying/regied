@@ -1,8 +1,8 @@
 # ADR 0020: Put a port forward's reply back on the uplink it arrived on
 
-Extended by [ADR 0027](0027-wireguard-responder.md): the WireGuard responder is a link.
-It shares the uplink mark and table with port forwards, consulting non-default routes
-in main before that table.
+[ADR 0027](0027-wireguard-responder.md) shares the IPv4 uplink mark and table
+with WireGuard sockets. For a shared mark, non-default routes in main take precedence.
+Saving connection marks still applies only to port forwards.
 
 - Status: Accepted (2026-09-13)
 - Amends [ADR 0013](0013-nftables-ruleset-shape.md)

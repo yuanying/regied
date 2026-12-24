@@ -1,7 +1,7 @@
 # ADR 0020: ポートフォワードの戻りを、届いた回線に戻す
 
-[ADR 0027](0027-wireguard-responder.md) で拡張。WireGuard の応答側をリンクに加え、
-ポートフォワードと回線ごとの印・表を共用する。その表の前に main の既定以外を引く。
+[ADR 0027](0027-wireguard-responder.md) で拡張。IPv4 の回線の印と表を WireGuard ソケットと共用する。
+共用する印では main の既定以外の経路を優先する。接続への印の保存はポートフォワードに限る。
 
 - 状態: 決定（2026-09-13）
 - [ADR 0013](0013-nftables-ruleset-shape.md) を補正する

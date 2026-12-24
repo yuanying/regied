@@ -86,7 +86,8 @@ Two of these deserve a note.
 **`sourceValidation` defaults to off.** Policy routing makes return paths asymmetric by
 design: a reply arrives on the interface the routing table would not have chosen. Strict
 reverse path filtering drops exactly that traffic. Turning it on is only safe on a host
-with no `EgressRoutePolicy`, and regied rejects the combination. The value is written to
+without an `EgressRoutePolicy` or a `WireGuardTunnel` with `egressRef`. regied rejects
+both combinations. The value is written to
 `all`, to `default`, and to every link the configuration names that is on the host at the
 time, because the kernel applies the larger of `all` and the link's own setting.
 
@@ -262,6 +263,11 @@ every turn, because the session's options file is rendered from them; the API to
 read only on a turn that writes a record, so a host whose records are all where they
 should be reads no token at all, and a dry run never reads one.
 
+Each turn also reads the `WireGuardTunnel` private key. Its `50-regied-<name>.key`
+copy in the networkd directory is secret. Even a key-only change rewrites the
+`.netdev`. Removing a tunnel reloads networkd, deletes the link and then reclaims
+the key.
+
 ## Derived values
 
 Some things the operator would otherwise have to keep consistent by hand are derived.
@@ -274,7 +280,8 @@ Some things the operator would otherwise have to keep consistent by hand are der
 | The routing policy rule mapping mark to table | the policy | no |
 | The firewall opening for a port forward | `PortForward` | yes, `spec.openFirewall: false` |
 | A table and mark per return uplink and family (IPv4 for WireGuard); for WireGuard, first consult non-default routes in main | `PortForward`, `WireGuardTunnel` with `egressRef` | no |
-| The default route inside that table, the routing policy rule selecting it, and the rules that save the mark on a forwarded connection and restore it on the reply | `PortForward` | no |
+| The default route in that table and the rule selecting it by mark | Both kinds above | no |
+| Save the mark on a forwarded connection and restore it on the reply | `PortForward` | no |
 | The stateful accept and invalid drop at the top of a policy | `FirewallPolicy` | yes, `spec.stateful: false` |
 
 Derived numbers are visible in `regied render`. Nothing outside regied should depend on
@@ -285,8 +292,8 @@ in the order the policies are evaluated in — by family, then by priority — a
 order the document happens to list them, so moving a resource within the file changes no
 number and an apply that changed nothing changes nothing. A pinned value is left where it
 was put and the allocation works around it. The tables the kernel keeps for itself, `main`,
-`local` and `default`, are refused as pins. After the policies come the uplinks that port
-forwards are published on, by family and then by name; their table and mark cannot be
+`local` and `default`, are refused as pins. After the policies come the uplinks used for
+port forward or WireGuard replies, by family and then by name; their table and mark cannot be
 pinned ([ADR 0020](../adr/0020-port-forward-reply-on-arrival-uplink.md)).
 
 Those two starting points are where the allocation begins, not a promise about what any

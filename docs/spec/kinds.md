@@ -450,6 +450,7 @@ validation error.
 ## WireGuardTunnel
 
 The responding end of a client-initiated VPN. The link is named after `metadata.name` (up to 15 bytes). It is not an uplink.
+Start with an ASCII letter, digit or `_`; subsequent characters may also be `.` or `-`.
 [ADR 0027](../adr/0027-wireguard-responder.md)
 
 | Field | Required | Meaning |
@@ -457,7 +458,7 @@ The responding end of a client-initiated VPN. The link is named after `metadata.
 | `listenPort` | yes | UDP listening port (1–65535) |
 | `privateKeyFile` | yes | Path to a base64-encoded 32-byte private key. Missing, unreadable, empty or malformed files fail validation |
 | `egressRef` | no | The `PPPoESession` for outer IPv4 traffic. A `DSLiteTunnel` cannot receive inbound traffic and is refused. Requires `sourceValidation` off |
-| `mtu` | no | Defaults to the named uplink's MTU less 80, or 1420 without one |
+| `mtu` | no | 68–65535 (at least 1280 with IPv6). Defaults to the named uplink's MTU less 80, or 1420 without one |
 | `addresses` | yes | One or more literal IP addresses with prefix lengths |
 | `peers` | no | List of allowed clients. Omitting it admits nobody |
 
@@ -468,7 +469,10 @@ then suffice. No site-to-site routing, endpoint, preshared key or keepalive.
 
 At apply time regied copies the key as root:systemd-network, mode 0640. networkd's
 `PrivateKeyFile` points to this copy. Neither the listening port nor forwarding of
-decrypted traffic is opened automatically. With an uplink the socket mark selects
+decrypted traffic is opened automatically. For inter-zone forwarding, declare the reverse
+policy too: `stateful` accepts replies even with a drop default.
+
+With an uplink the socket mark selects
 non-default routes in main first (including clients on the LAN), then the uplink's
 table. Without one, ordinary routing applies.
 

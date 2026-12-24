@@ -394,6 +394,9 @@ func (s Step) describe() string {
 	case StepSysctl:
 		return fmt.Sprintf("%s = %s", s.Switch.Key, s.Switch.Value)
 	case StepRemove:
+		if s.Phase == PhaseNetworkd {
+			return s.Reason + ": " + s.File.Path
+		}
 		return "reclaim " + s.File.Path
 	case StepWrite:
 		return "put back " + s.File.Path
@@ -654,6 +657,14 @@ func (e *Engine) planWith(ctx context.Context, cfg *config.Config, runtime *Runt
 		plan.Files = append(plan.Files, change)
 	}
 
+	// systemd 257 reuses an unchanged .netdev on reload, even if the
+	// PrivateKeyFile it references changed. Rewrite that file on rotation.
+	for i, change := range plan.Files {
+		if change.Kind == ChangeNone && path.Ext(change.Path) == ".netdev" &&
+			wasWritten(changeFor(plan, strings.TrimSuffix(change.Path, ".netdev")+".key")) {
+			plan.Files[i].Kind = ChangeUpdate
+		}
+	}
 	reclaimed, err := e.reclaim(desired)
 	if err != nil {
 		return nil, err
@@ -741,7 +752,14 @@ func (e *Engine) compare(item artifact) (FileChange, error) {
 	change.Before, change.HadBefore, change.BeforeMode = string(before), true, mode
 	// A file already holding what it should is left alone, timestamp included: a
 	// timestamp is what several things on a host watch (ADR 0004).
-	if change.Before == item.Content && mode == item.Mode {
+	owned := true
+	if e.networkKey(item.Path) {
+		owned, err = e.host.Files.NetworkKeyOwned(item.Path)
+		if err != nil {
+			return change, fmt.Errorf("cannot check ownership of %s: %w", item.Path, err)
+		}
+	}
+	if owned && change.Before == item.Content && mode == item.Mode {
 		change.Kind = ChangeNone
 	} else {
 		change.Kind = ChangeUpdate
@@ -833,6 +851,12 @@ func (e *Engine) ownedDirs() []ownedDir {
 // applyPolicy puts on a change everything that follows from where the file is. It is
 // called on every FileChange this package builds, in either direction.
 func (e *Engine) applyPolicy(change *FileChange) {
+	if e.networkKey(change.Path) {
+		change.Secret = true
+		// Keep proof of ownership until the live link is gone, including on a failed turn.
+		change.Deferred = change.Kind == ChangeRemove
+		return
+	}
 	for _, dir := range e.ownedDirs() {
 		if path.Dir(change.Path) != dir.path {
 			continue
@@ -1110,6 +1134,7 @@ func (e *Engine) steps(ctx context.Context, plan *Plan, rendered *rendering) []S
 			Owed:    true,
 		})
 	}
+	steps = append(steps, e.wireGuardRemovals(plan)...)
 	steps = append(steps, e.udevSteps(plan, rendered)...)
 
 	// A unit that was written is one systemd has to be told about before anything is

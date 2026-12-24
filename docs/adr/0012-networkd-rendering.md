@@ -1,8 +1,8 @@
 # ADR 0012: What regied writes into /etc/systemd/network
 
-Extended by [ADR 0027](0027-wireguard-responder.md): the WireGuard responder is a link.
-It shares the uplink mark and table with port forwards, consulting non-default routes
-in main before that table.
+[ADR 0027](0027-wireguard-responder.md) adds WireGuard netdevs and protected
+key files. An extra rule for LAN destinations precedes the uplink table rule, so its
+priority is one less than the table number.
 
 - Status: Accepted (2026-09-02)
 

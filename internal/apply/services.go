@@ -196,7 +196,7 @@ func deferredReclaim(files []FileChange, reason string) []Step {
 func deferredFiles(plan *Plan, kind ChangeKind) []FileChange {
 	var out []FileChange
 	for _, change := range plan.Files {
-		if change.Deferred && change.Kind == kind {
+		if change.Deferred && !change.Secret && change.Kind == kind {
 			out = append(out, change)
 		}
 	}

@@ -12,8 +12,10 @@ import (
 	"net/netip"
 	"os"
 	"os/exec"
+	"os/user"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -180,6 +182,10 @@ type FileSystem interface {
 
 	// WriteFile replaces a file, creating it if it is not there.
 	WriteFile(path string, data []byte, mode fs.FileMode) error
+
+	// Network keys must become group-readable only after ownership is set.
+	WriteNetworkKey(path string, data []byte) error
+	NetworkKeyOwned(path string) (bool, error)
 
 	// MkdirAll creates a directory and its parents.
 	MkdirAll(path string, mode fs.FileMode) error
@@ -402,6 +408,39 @@ func (OSFileSystem) ReadFile(path string) ([]byte, fs.FileMode, error) {
 // one. The mode is set before the rename, so a credentials file is never briefly
 // readable.
 func (OSFileSystem) WriteFile(path string, data []byte, mode fs.FileMode) error {
+	return atomicWrite(path, data, mode, -1)
+}
+
+func networkGID() (int, error) {
+	group, err := user.LookupGroup("systemd-network")
+	if err != nil {
+		return 0, err
+	}
+	return strconv.Atoi(group.Gid)
+}
+
+func (OSFileSystem) NetworkKeyOwned(path string) (bool, error) {
+	gid, err := networkGID()
+	if err != nil {
+		return false, err
+	}
+	info, err := os.Lstat(path)
+	if err != nil {
+		return false, err
+	}
+	stat := info.Sys().(*syscall.Stat_t)
+	return info.Mode().IsRegular() && stat.Uid == 0 && int(stat.Gid) == gid, nil
+}
+
+func (OSFileSystem) WriteNetworkKey(path string, data []byte) error {
+	gid, err := networkGID()
+	if err != nil {
+		return err
+	}
+	return atomicWrite(path, data, 0640, gid)
+}
+
+func atomicWrite(path string, data []byte, mode fs.FileMode, gid int) error {
 	dir := filepath.Dir(path)
 	temp, err := os.CreateTemp(dir, "."+filepath.Base(path)+".*")
 	if err != nil {
@@ -410,6 +449,12 @@ func (OSFileSystem) WriteFile(path string, data []byte, mode fs.FileMode) error 
 	name := temp.Name()
 	defer os.Remove(name)
 
+	if gid >= 0 {
+		if err := temp.Chown(0, gid); err != nil {
+			temp.Close()
+			return err
+		}
+	}
 	if err := temp.Chmod(mode); err != nil {
 		temp.Close()
 		return err

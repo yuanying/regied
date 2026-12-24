@@ -157,14 +157,14 @@ func (v *validator) deriveRouting() derived {
 }
 
 // deriveForwardReturns allocates the return routing of every uplink and family at least
-// one PortForward is published on, by family and then by the uplink's name.
+// one PortForward or WireGuardTunnel needs, by family and then by the uplink's name.
 //
 // The family is the target's: a forward readdresses within one family, and the reply it
 // puts back is of that family. Whether the uplink may be published on at all is
 // validation's question, asked elsewhere; a forward that failed it never reaches a
 // Config, so nothing here has to know.
 func (v *validator) deriveForwardReturns(tables, marks *allocator) []ForwardReturn {
-	seen := make(map[forwardReturnKey]bool)
+	forwards := make(map[forwardReturnKey]bool)
 	var keys []forwardReturnKey
 	for _, resource := range v.byKind[v1alpha1.KindPortForward] {
 		spec, ok := resource.Spec.(*v1alpha1.PortForwardSpec)
@@ -172,10 +172,10 @@ func (v *validator) deriveForwardReturns(tables, marks *allocator) []ForwardRetu
 			continue
 		}
 		key := forwardReturnKey{uplink: spec.EgressRef, family: familyOf(spec.Target.Address.Addr)}
-		if seen[key] {
+		if forwards[key] {
 			continue
 		}
-		seen[key] = true
+		forwards[key] = true
 		keys = append(keys, key)
 	}
 	tunnels := make(map[forwardReturnKey]bool)
@@ -185,7 +185,7 @@ func (v *validator) deriveForwardReturns(tables, marks *allocator) []ForwardRetu
 			continue
 		}
 		key := forwardReturnKey{spec.EgressRef, v1alpha1.FamilyIPv4}
-		if !seen[key] && !tunnels[key] {
+		if !forwards[key] && !tunnels[key] {
 			keys = append(keys, key)
 		}
 		tunnels[key] = true
@@ -201,8 +201,9 @@ func (v *validator) deriveForwardReturns(tables, marks *allocator) []ForwardRetu
 	for _, key := range keys {
 		returns = append(returns, ForwardReturn{
 			Uplink:      key.uplink,
-			PortForward: seen[key], WireGuard: tunnels[key],
-			Family: key.family,
+			PortForward: forwards[key],
+			WireGuard:   tunnels[key],
+			Family:      key.family,
 			Table: tables.next(func(n int) bool {
 				_, reserved := reservedTables[n]
 				return !reserved

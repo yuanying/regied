@@ -1,7 +1,7 @@
 # ADR 0012: /etc/systemd/network に何を書くか
 
-[ADR 0027](0027-wireguard-responder.md) で拡張。WireGuard の応答側をリンクに加え、
-ポートフォワードと回線ごとの印・表を共用する。その表の前に main の既定以外を引く。
+[ADR 0027](0027-wireguard-responder.md) で拡張。WireGuard の netdev と保護された鍵ファイルを追加。
+LAN 宛ての追加規則は回線の表を引く規則に先行するので、優先度は表番号より 1 小さい。
 
 - 状態: 決定（2026-09-02）
 
